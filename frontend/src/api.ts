@@ -1,0 +1,51 @@
+import { dicts, getLang, type Lang } from "./i18n";
+
+export type User = {
+  id: string; email: string; full_name: string; avatar_url: string | null;
+  email_verified: boolean; is_admin: boolean; has_password: boolean; has_google: boolean; locale: Lang; created_at: string;
+};
+export type TokenOut = { access_token: string; user: User };
+
+let accessToken: string | null = null;
+export const setToken = (t: string | null) => (accessToken = t);
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+function message(body: any, status: number): string {
+  const d = body?.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d) && d[0]?.msg) return String(d[0].msg).replace(/^Value error, /, "");
+  return dicts[getLang()].common.errorStatus(status);
+}
+
+let refreshing: Promise<TokenOut | null> | null = null;
+export function refreshSession(): Promise<TokenOut | null> {
+  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin", headers: { "Accept-Language": getLang() } })
+    .then(async (r) => (r.ok ? ((await r.json()) as TokenOut) : null))
+    .catch(() => null)
+    .finally(() => (refreshing = null));
+  return refreshing;
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; blob?: Blob } = {}, retry = true): Promise<T> {
+  const r = await fetch("/api" + path, {
+    method: opts.method ?? (opts.body || opts.blob ? "POST" : "GET"),
+    credentials: "same-origin",
+    headers: {
+      "Accept-Language": getLang(),
+      ...(opts.body ? { "Content-Type": "application/json" } : opts.blob ? { "Content-Type": opts.blob.type } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: opts.blob ?? (opts.body ? JSON.stringify(opts.body) : undefined),
+  });
+  if (r.status === 401 && retry && accessToken && !path.startsWith("/auth/")) {
+    const s = await refreshSession();
+    if (s) { setToken(s.access_token); return api<T>(path, opts, false); }
+  }
+  if (r.status === 204) return undefined as T;
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw new ApiError(r.status, message(body, r.status));
+  return body as T;
+}

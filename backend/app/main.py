@@ -1,0 +1,67 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from sqlalchemy import text
+
+from .config import get_settings
+from .db import engine
+from .i18n import set_lang, t
+from .routers import admin, auth, billing, notifications, users
+
+s = get_settings()
+app = FastAPI(
+    title=s.app_name, docs_url=None if s.is_prod else "/api/docs",
+    redoc_url=None, openapi_url=None if s.is_prod else "/api/openapi.json",
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    set_lang(request.headers.get("accept-language"))
+    try:
+        limit = s.max_avatar_bytes + 1024 if request.url.path == "/api/me/avatar" else s.max_body_bytes
+        too_big = int(request.headers.get("content-length", 0)) > limit
+    except ValueError:
+        too_big = True
+    if too_big:
+        return JSONResponse({"detail": t("request_too_large")}, status_code=413)
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+    if s.is_prod:
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.url.path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
+
+
+if s.trusted_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in s.trusted_hosts.split(",") if h.strip()])
+
+
+app.include_router(auth.router, prefix="/api")
+app.include_router(users.router, prefix="/api")
+app.include_router(users.public, prefix="/api")
+app.include_router(notifications.router, prefix="/api")
+app.include_router(notifications.admin, prefix="/api")
+app.include_router(admin.router, prefix="/api")
+app.include_router(billing.router, prefix="/api")
+app.include_router(billing.hooks, prefix="/api")
+
+
+@app.get("/api/health", tags=["meta"])
+async def health():
+    async with engine.connect() as c:
+        await c.execute(text("select 1"))
+    return {"status": "ok"}
+
+
+@app.get("/api/config", tags=["meta"])
+async def public_config():
+    return {
+        "app_name": s.app_name, "google_client_id": s.google_client_id, "terms_version": s.terms_version,
+        "default_locale": s.default_locale,
+    }
