@@ -1,0 +1,398 @@
+"""API models for subjects, tasks, the trainer, mock exams, statistics and families."""
+import re
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .i18n import t
+from .schemas import PlanOut
+
+Kind = Literal["single", "multiple", "short"]
+Part = Literal["A", "B"]
+USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
+
+
+class TopicOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    tasks: int = 0
+
+
+class SubjectOut(BaseModel):
+    id: str
+    name: str
+    exam_minutes: int
+    tasks: int
+    exams: int
+    topics: list[TopicOut]
+
+
+class TaskOut(BaseModel):
+    """What a student sees: no answer, no solution."""
+    id: uuid.UUID
+    subject_id: str
+    topic_id: uuid.UUID | None
+    topic: str
+    part: str
+    kind: str
+    text: str
+    image_url: str
+    options: list[str]
+    points: int
+    difficulty: int
+
+
+class Quota(BaseModel):
+    limit: int | None  # None = unlimited
+    used: int
+    left: int | None
+
+
+class LimitsOut(BaseModel):
+    plan: PlanOut
+    daily_tasks: Quota
+    weekly_exams: Quota
+    daily_ai: Quota
+
+
+class NextTaskOut(BaseModel):
+    task: TaskOut | None
+    left: int | None
+
+
+class AnswerIn(BaseModel):
+    task_id: uuid.UUID
+    answer: list[str] = Field(default_factory=list, max_length=10)
+
+    @field_validator("answer")
+    @classmethod
+    def _short(cls, v: list[str]) -> list[str]:
+        return [str(x)[:200] for x in v]
+
+
+class AnswerOut(BaseModel):
+    correct: bool
+    correct_answer: list[str]
+    solution: str
+    left: int | None
+
+
+class ExplainIn(BaseModel):
+    question: str = Field("", max_length=1000)
+
+
+class ExplainOut(BaseModel):
+    text: str
+    left: int | None
+    demo: bool
+
+
+class TopicStats(BaseModel):
+    id: uuid.UUID
+    title: str
+    total: int
+    correct: int
+    accuracy: float | None
+    status: Literal["new", "weak", "medium", "strong"]
+
+
+class ExamPoint(BaseModel):
+    id: uuid.UUID
+    date: datetime
+    score: int
+
+
+class SubjectStats(BaseModel):
+    id: str
+    name: str
+    total: int
+    correct: int
+    accuracy: float | None
+    forecast: int | None
+    exams: list[ExamPoint]
+    topics: list[TopicStats]
+
+
+class DayStats(BaseModel):
+    date: str
+    count: int
+    correct: int
+
+
+class StatsOut(BaseModel):
+    student: str
+    streak: int
+    today: int
+    week: int
+    total: int
+    accuracy: float | None
+    activity: list[DayStats]
+    subjects: list[SubjectStats]
+
+
+class VariantOut(BaseModel):
+    id: uuid.UUID
+    subject_id: str
+    title: str
+    description: str
+    minutes: int
+    tasks: int
+    attempts: int
+    best_score: int | None
+    active_session_id: uuid.UUID | None
+
+
+class ExamAnswerIn(BaseModel):
+    task_id: uuid.UUID
+    answer: list[str] = Field(default_factory=list, max_length=10)
+
+
+class ReviewItem(BaseModel):
+    correct: bool
+    correct_answer: list[str]
+    solution: str
+
+
+class ExamResult(BaseModel):
+    score: int
+    points: int
+    max_points: int
+    correct: int
+    total: int
+    review: dict[str, ReviewItem]
+
+
+class ExamSessionOut(BaseModel):
+    id: uuid.UUID
+    variant_id: uuid.UUID | None
+    subject_id: str
+    title: str
+    started_at: datetime
+    deadline: datetime
+    finished_at: datetime | None
+    server_time: datetime
+    tasks: list[TaskOut]
+    answers: dict[str, list[str]]
+    result: ExamResult | None
+
+
+class ExamHistoryItem(BaseModel):
+    id: uuid.UUID
+    subject_id: str
+    title: str
+    started_at: datetime
+    finished_at: datetime | None
+    score: int | None
+    correct: int
+    total: int
+
+
+# ---- family ----
+
+def _username(v: str) -> str:
+    v = v.strip().lower()
+    if not USERNAME.match(v):
+        raise ValueError(t("username_invalid"))
+    return v
+
+
+def _password(v: str) -> str:
+    from .schemas import _strong
+    return _strong(v)
+
+
+class ChildIn(BaseModel):
+    full_name: str = Field(min_length=1, max_length=120)
+    username: str = Field(max_length=40)
+    password: str = Field(min_length=8, max_length=128)
+
+    _u = field_validator("username")(_username)
+    _p = field_validator("password")(_password)
+
+
+class ChildPatch(BaseModel):
+    full_name: str | None = Field(None, min_length=1, max_length=120)
+    password: str | None = Field(None, min_length=8, max_length=128)
+
+    _p = field_validator("password")(_password)
+
+
+class ChildOut(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    username: str | None
+    email: str | None
+    managed: bool
+    created_at: datetime
+    last_active: datetime | None
+    plan: PlanOut
+    plan_until: datetime | None
+    week: int
+    accuracy: float | None
+
+
+class InviteOut(BaseModel):
+    url: str
+    token: str
+    expires_at: datetime
+
+
+class LinkIn(BaseModel):
+    token: str = Field(max_length=2048)
+
+
+class ParentOut(BaseModel):
+    full_name: str
+    email: str | None
+
+
+# ---- admin content ----
+
+class SubjectIn(BaseModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,29}$")
+    name: str = Field(min_length=1, max_length=80)
+    position: int = 0
+    exam_minutes: int = Field(120, ge=10, le=600)
+    is_active: bool = True
+
+
+class SubjectPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    position: int | None = None
+    exam_minutes: int | None = Field(None, ge=10, le=600)
+    is_active: bool | None = None
+
+
+class SubjectAdminOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    position: int
+    exam_minutes: int
+    is_active: bool
+    tasks: int = 0
+    published: int = 0
+    variants: int = 0
+
+
+class TopicIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    title: str = Field(min_length=1, max_length=200)
+    position: int = 0
+
+
+class TopicPatch(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    position: int | None = None
+
+
+class TopicAdminOut(BaseModel):
+    id: uuid.UUID
+    subject_id: str
+    title: str
+    position: int
+    tasks: int = 0
+
+
+class TaskIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    topic_id: uuid.UUID | None = None
+    part: Part = "A"
+    kind: Kind = "single"
+    text: str = Field(min_length=1, max_length=10000)
+    image_url: str = Field("", max_length=500)
+    options: list[str] = Field(default_factory=list, max_length=10)
+    answer: list[str] = Field(default_factory=list, max_length=10)
+    solution: str = Field("", max_length=20000)
+    difficulty: int = Field(1, ge=1, le=3)
+    points: int = Field(1, ge=1, le=10)
+    source: str = Field("", max_length=200)
+    is_published: bool = False
+
+    @field_validator("text", "solution", "source", "image_url")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        self.options = [o.strip()[:1000] for o in self.options]
+        self.answer = [a.strip()[:200] for a in self.answer if a.strip()]
+        if self.kind == "short":
+            self.options = []
+            if not self.answer:
+                raise ValueError(t("task_invalid_answer"))
+            return self
+        if len(self.options) < 2 or any(not o for o in self.options):
+            raise ValueError(t("task_invalid_options"))
+        valid = {str(i) for i in range(len(self.options))}
+        self.answer = sorted(set(self.answer), key=lambda a: int(a) if a.isdigit() else -1)
+        if not self.answer or any(a not in valid for a in self.answer) or (self.kind == "single" and len(self.answer) != 1):
+            raise ValueError(t("task_invalid_answer"))
+        return self
+
+
+class TaskAdminOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    subject_id: str
+    topic_id: uuid.UUID | None
+    part: str
+    kind: str
+    text: str
+    image_url: str
+    options: list[str]
+    answer: list[str]
+    solution: str
+    difficulty: int
+    points: int
+    source: str
+    is_published: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskListOut(BaseModel):
+    items: list[TaskAdminOut]
+    total: int
+
+
+class VariantIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field("", max_length=1000)
+    minutes: int = Field(120, ge=5, le=600)
+    task_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    is_published: bool = False
+
+
+class VariantPatch(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=1000)
+    minutes: int | None = Field(None, ge=5, le=600)
+    task_ids: list[uuid.UUID] | None = Field(None, max_length=100)
+    is_published: bool | None = None
+
+
+class VariantGenerateIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    title: str = Field(min_length=1, max_length=200)
+    part_a: int = Field(18, ge=0, le=60)
+    part_b: int = Field(12, ge=0, le=40)
+    minutes: int = Field(120, ge=5, le=600)
+
+
+class VariantAdminOut(BaseModel):
+    id: uuid.UUID
+    subject_id: str
+    title: str
+    description: str
+    minutes: int
+    task_ids: list[uuid.UUID]
+    is_published: bool
+    created_at: datetime
+    sessions: int = 0

@@ -5,8 +5,8 @@ from sqlalchemy import text
 
 from .config import get_settings
 from .db import engine
-from .i18n import set_lang, t
-from .routers import admin, auth, billing, notifications, users
+from .i18n import t
+from .routers import admin, admin_content, auth, billing, exams, family, learning, notifications, users
 
 s = get_settings()
 app = FastAPI(
@@ -17,7 +17,6 @@ app = FastAPI(
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    set_lang(request.headers.get("accept-language"))
     try:
         limit = s.max_avatar_bytes + 1024 if request.url.path == "/api/me/avatar" else s.max_body_bytes
         too_big = int(request.headers.get("content-length", 0)) > limit
@@ -50,6 +49,10 @@ app.include_router(notifications.admin, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(billing.router, prefix="/api")
 app.include_router(billing.hooks, prefix="/api")
+app.include_router(family.router, prefix="/api")
+app.include_router(learning.router, prefix="/api")
+app.include_router(exams.router, prefix="/api")
+app.include_router(admin_content.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["meta"])
@@ -63,5 +66,4 @@ async def health():
 async def public_config():
     return {
         "app_name": s.app_name, "google_client_id": s.google_client_id, "terms_version": s.terms_version,
-        "default_locale": s.default_locale,
     }

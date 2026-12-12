@@ -90,11 +90,11 @@ async def test_preferences(client):
 async def test_changelog_publish_and_broadcast(client):
     _, admin = await login(client, "admin@b.com", admin=True)
     _, ru = await login(client, "ru@b.com")
-    _, en = await login(client, "en@b.com", lang="en")
+    _, en = await login(client, "en@b.com")
     _, quiet = await login(client, "quiet@b.com")
     await client.patch("/api/me/notification-settings", json={"product_inapp": False, "product_email": True}, headers=quiet)
 
-    entry = {"tag": "new", "title_ru": "  Палитра команд ", "title_en": "Command palette", "body_ru": "Ctrl+K", "notify": True}
+    entry = {"tag": "new", "title_ru": "  Палитра команд ", "body_ru": "Ctrl+K", "notify": True}
     assert (await client.post("/api/admin/changelog", json=entry, headers=ru)).status_code == 403
     assert (await client.post("/api/admin/changelog", json={**entry, "title_ru": "  "}, headers=admin)).status_code == 422
     r = await client.post("/api/admin/changelog", json=entry, headers=admin)
@@ -103,12 +103,12 @@ async def test_changelog_publish_and_broadcast(client):
 
     assert (await client.get("/api/me/inbox", headers=ru)).json()["changelog"] == 1
     items = (await client.get("/api/changelog", headers=en)).json()["items"]
-    assert items[0]["title"] == "Command palette" and items[0]["body"] == "Ctrl+K" and items[0]["unread"]
+    assert items[0]["title"] == "Палитра команд" and items[0]["body"] == "Ctrl+K" and items[0]["unread"]
 
     await drain()
     titles = lambda h: client.get("/api/me/notifications?unread=true", headers=h)  # noqa: E731
     assert (await titles(ru)).json()["items"][0]["title"] == "Палитра команд"
-    assert (await titles(en)).json()["items"][0]["title"] == "Command palette"
+    assert (await titles(en)).json()["items"][0]["title"] == "Палитра команд"
     assert [n["kind"] for n in (await titles(quiet)).json()["items"]] == ["system"]  # only the welcome one
     async with SessionLocal() as s:
         emails = (await s.scalars(select(Job).where(Job.task == "email.changelog"))).all()
@@ -122,8 +122,8 @@ async def test_changelog_publish_and_broadcast(client):
     assert (await client.get("/api/me/inbox", headers=ru)).json()["changelog"] == 0
     assert not (await client.get("/api/changelog", headers=ru)).json()["items"][0]["unread"]
 
-    r = await client.patch(f"/api/admin/changelog/{eid}", json={"tag": "improved", "title_en": "Palette"}, headers=admin)
-    assert r.json()["tag"] == "improved" and (await client.get(f"/api/admin/changelog/{eid}", headers=admin)).json()["title_en"] == "Palette"
+    r = await client.patch(f"/api/admin/changelog/{eid}", json={"tag": "improved", "title_ru": "Палитра"}, headers=admin)
+    assert r.json()["tag"] == "improved" and (await client.get(f"/api/admin/changelog/{eid}", headers=admin)).json()["title_ru"] == "Палитра"
     assert (await client.delete(f"/api/admin/changelog/{eid}", headers=admin)).status_code == 204
     assert (await client.get("/api/changelog", headers=ru)).json() == {"items": [], "total": 0}
     assert (await client.get("/api/me/notifications", headers=ru)).json()["items"][0]["kind"] == "system"

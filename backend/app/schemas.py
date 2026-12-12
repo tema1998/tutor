@@ -21,10 +21,14 @@ def _strong(v: str) -> str:
     return v
 
 
+Role = Literal["student", "parent"]
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     accept_terms: bool
+    role: Role = "student"
 
     _check = field_validator("password")(_strong)
 
@@ -45,18 +49,19 @@ class ResetIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    email: str = Field(max_length=320)  # email or username (accounts created by a parent)
     password: str = Field(max_length=128)
 
 
 class GoogleIn(BaseModel):
     credential: str = Field(max_length=4096)
     accept_terms: bool = False
+    role: Role = "student"
 
 
 class ProfileIn(BaseModel):
     full_name: str | None = Field(None, max_length=120)
-    locale: Literal["ru", "en"] | None = None
+    role: Role | None = None
 
 
 class PasswordChangeIn(BaseModel):
@@ -79,14 +84,16 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    email: str
+    email: str | None
+    username: str | None
+    role: str
+    parent_id: uuid.UUID | None
     full_name: str
     avatar_url: str | None
     email_verified: bool
     is_admin: bool
     has_password: bool
     has_google: bool
-    locale: str
     created_at: datetime
 
 
@@ -98,9 +105,9 @@ class TokenOut(BaseModel):
 
 def user_out(u) -> UserOut:
     return UserOut(
-        id=u.id, email=u.email, full_name=u.full_name, avatar_url=u.avatar_url,
-        email_verified=u.email_verified, is_admin=u.is_admin, created_at=u.created_at,
-        has_password=bool(u.password_hash), has_google=bool(u.google_sub), locale=u.locale,
+        id=u.id, email=u.email, username=u.username, role=u.role, parent_id=u.parent_id, full_name=u.full_name,
+        avatar_url=u.avatar_url, email_verified=u.email_verified, is_admin=u.is_admin, created_at=u.created_at,
+        has_password=bool(u.password_hash), has_google=bool(u.google_sub),
     )
 
 
@@ -108,7 +115,9 @@ class AdminUserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    email: str
+    email: str | None
+    username: str | None
+    role: str
     full_name: str
     avatar_url: str | None
     email_verified: bool
@@ -181,7 +190,7 @@ class AdminUserPatch(BaseModel):
 
 def admin_user_out(u) -> AdminUserOut:
     return AdminUserOut(
-        id=u.id, email=u.email, full_name=u.full_name, avatar_url=u.avatar_url,
+        id=u.id, email=u.email, username=u.username, role=u.role, full_name=u.full_name, avatar_url=u.avatar_url,
         email_verified=u.email_verified, is_active=u.is_active, is_admin=u.is_admin,
         has_password=bool(u.password_hash), has_google=bool(u.google_sub),
         created_at=u.created_at, last_login_at=u.last_login_at,
@@ -261,6 +270,7 @@ class BillingOut(BaseModel):
 class CheckoutIn(BaseModel):
     plan: str = Field(max_length=30)
     auto_renew: bool = True
+    student_id: uuid.UUID | None = None  # a parent pays for their child
 
 
 class CheckoutOut(BaseModel):
@@ -272,6 +282,7 @@ class PaymentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    user_id: uuid.UUID | None
     plan: str
     kind: str
     amount: int
@@ -363,22 +374,18 @@ def _stripped(v: str | None) -> str | None:
 class ChangelogIn(BaseModel):
     tag: ChangelogTag = "new"
     title_ru: str = Field(min_length=1, max_length=200)
-    title_en: str = Field("", max_length=200)
     body_ru: str = Field("", max_length=5000)
-    body_en: str = Field("", max_length=5000)
     notify: bool = False
 
-    _strip = field_validator("title_ru", "title_en", "body_ru", "body_en", mode="before")(_stripped)
+    _strip = field_validator("title_ru", "body_ru", mode="before")(_stripped)
 
 
 class ChangelogPatch(BaseModel):
     tag: ChangelogTag | None = None
     title_ru: str | None = Field(None, min_length=1, max_length=200)
-    title_en: str | None = Field(None, max_length=200)
     body_ru: str | None = Field(None, max_length=5000)
-    body_en: str | None = Field(None, max_length=5000)
 
-    _strip = field_validator("title_ru", "title_en", "body_ru", "body_en", mode="before")(_stripped)
+    _strip = field_validator("title_ru", "body_ru", mode="before")(_stripped)
 
 
 class ChangelogAdminOut(BaseModel):
@@ -387,9 +394,7 @@ class ChangelogAdminOut(BaseModel):
     id: uuid.UUID
     tag: str
     title_ru: str
-    title_en: str
     body_ru: str
-    body_en: str
     published_at: datetime
 
 

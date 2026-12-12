@@ -2,16 +2,16 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import metrics, storage
+from .. import metrics
 from ..config import get_settings
 from ..db import get_db
 from ..deps import require_admin
 from ..i18n import t
 from ..models import Feedback, Job, Payment, RefreshToken, Subscription, User, now
-from .users import detach_billing
+from .users import erase_user
 from ..ratelimit import rate_limit
 from ..schemas import JobListOut, JobOut, JobQueueStats, JobStatsOut, FeedbackListOut, FeedbackOut, FeedbackPatch, AdminMetricsOut, AdminStatsOut, AdminUserOut, AdminUserPatch, AdminUsersOut, admin_user_out
 
@@ -67,7 +67,9 @@ async def list_users(
     stmt = select(User)
     if q.strip():
         like = f"%{q.strip().lower().replace('%', '').replace('_', '')}%"
-        stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.full_name).like(like)))
+        stmt = stmt.where(or_(
+            func.lower(User.email).like(like), func.lower(User.full_name).like(like), func.lower(User.username).like(like),
+        ))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = (await db.scalars(stmt.order_by(User.created_at.desc()).limit(limit).offset(offset))).all()
     return AdminUsersOut(items=[admin_user_out(u) for u in rows], total=total)
@@ -100,12 +102,8 @@ async def update_user(
 @router.delete("/users/{uid}", status_code=204)
 async def delete_user(uid: uuid.UUID, me: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     user = await _target(uid, me, db)
-    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
-    await db.execute(delete(Feedback).where(Feedback.user_id == user.id))
-    await detach_billing(db, user.id)
-    await db.delete(user)
+    await erase_user(db, user)
     await db.commit()
-    await storage.delete(f"avatars/{user.id}")
 
 
 @router.get("/feedback", response_model=FeedbackListOut)

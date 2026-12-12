@@ -6,12 +6,12 @@ import { api, ApiError, setToken, type User } from "../api";
 import { useAuth } from "../auth";
 import { Field } from "../components/bits";
 import NotificationPrefs from "../components/NotificationPrefs";
-import { LANGS, useI18n, type Lang } from "../i18n";
+import { useI18n } from "../i18n";
 import { useToast } from "../toast";
 
 export default function Settings() {
   const { user, setUser } = useAuth();
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const s = t.settings, c = t.common;
   const toast = useToast();
   const [name, setName] = useState(user!.full_name);
@@ -64,7 +64,7 @@ export default function Settings() {
           onSubmit={(e) => { e.preventDefault(); run(async () => setUser(await api<User>("/me", { method: "PATCH", body: { full_name: name } })), s.profileSaved); }}>
           <span className="panel-label mono">{s.personal}</span><h3>{s.profile}</h3>
           <div className="avatar-row">
-            {user!.avatar_url ? <img className="avatar-lg" src={user!.avatar_url} alt="" referrerPolicy="no-referrer" /> : <span className="avatar avatar-lg">{(user!.full_name || user!.email).slice(0, 2).toUpperCase()}</span>}
+            {user!.avatar_url ? <img className="avatar-lg" src={user!.avatar_url} alt="" referrerPolicy="no-referrer" /> : <span className="avatar avatar-lg">{(user!.full_name || user!.email || user!.username || "?").slice(0, 2).toUpperCase()}</span>}
             <div>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAvatar(f); }} />
               <div className="row"><button type="button" className="btn sm glass-btn" disabled={busy} onClick={() => fileRef.current?.click()}><Upload size={15} /> {busy ? s.uploading : s.upload}</button>
@@ -72,12 +72,15 @@ export default function Settings() {
               <small className="muted">{s.photoHint}</small>
             </div>
           </div>
-          <Field label={c.email} value={user!.email} disabled readOnly />
+          <Field label={user!.email ? c.email : c.login} value={user!.email ?? user!.username ?? ""} disabled readOnly />
           <Field label={s.name} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-          <small className="muted">{s.language}</small>
-          <div className="seg" role="radiogroup" aria-label={s.language}>
-            {(Object.entries(LANGS) as [Lang, string][]).map(([k, v]) => <button type="button" key={k} role="radio" aria-checked={lang === k} lang={k} className={lang === k ? "active" : ""} onClick={() => setLang(k)}>{v}</button>)}
-          </div>
+          {!user!.parent_id && <>
+            <small className="muted">{s.role}</small>
+            <div className="seg" role="radiogroup" aria-label={s.role}>
+              {(["student", "parent"] as const).map((r) => <button type="button" key={r} role="radio" aria-checked={user!.role === r} className={user!.role === r ? "active" : ""}
+                onClick={() => user!.role !== r && run(async () => setUser(await api<User>("/me", { method: "PATCH", body: { role: r } })), s.profileSaved)}>{t.admin.roles[r]}</button>)}
+            </div>
+          </>}
           <button className="btn primary">{c.save}</button>
         </motion.form>
 
@@ -91,7 +94,7 @@ export default function Settings() {
 
         <motion.form className="glass panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}
           onSubmit={(e) => { e.preventDefault(); run(async () => { await api("/me/email", { body: em }); setSentTo(em.new_email); setEm({ new_email: "", password: "" }); }); }}>
-          <span className="panel-label mono">{s.security}</span><h3>{s.changeEmail}</h3>
+          <span className="panel-label mono">{s.security}</span><h3>{user!.email ? s.changeEmail : s.addEmail}</h3>
           <p className="muted">{sentTo ? s.emailSent(sentTo) : s.emailHint}</p>
           <Field label={s.newEmail} type="email" required maxLength={320} value={em.new_email} onChange={(e) => setEm({ ...em, new_email: e.target.value })} autoComplete="email" />
           {user!.has_password && <Field label={s.currentPassword} type="password" required value={em.password} onChange={(e) => setEm({ ...em, password: e.target.value })} autoComplete="current-password" />}

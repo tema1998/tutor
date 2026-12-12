@@ -50,9 +50,7 @@ def published():
     return ChangelogEntry.published_at <= now()
 
 
-def localized(entry: ChangelogEntry, lang: str) -> tuple[str, str]:
-    if lang == "en" and entry.title_en:
-        return entry.title_en, entry.body_en or entry.body_ru
+def localized(entry: ChangelogEntry, lang: str = "ru") -> tuple[str, str]:
     return entry.title_ru, entry.body_ru
 
 

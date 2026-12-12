@@ -5,13 +5,14 @@ import { Navigate } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
+import AdminContent from "./AdminContent";
 import AdminFeedback from "./AdminFeedback";
 import AdminJobs from "./AdminJobs";
 import AdminMetrics from "./AdminMetrics";
 import { useToast } from "../toast";
 
 type AdminUser = {
-  id: string; email: string; full_name: string; email_verified: boolean; is_active: boolean; is_admin: boolean;
+  id: string; email: string | null; username: string | null; role: string; full_name: string; email_verified: boolean; is_active: boolean; is_admin: boolean;
   has_password: boolean; has_google: boolean; created_at: string; last_login_at: string | null;
 };
 type Stats = {
@@ -33,7 +34,7 @@ export default function Admin() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"users" | "metrics" | "feedback" | "jobs">("users");
+  const [tab, setTab] = useState<"users" | "content" | "metrics" | "feedback" | "jobs">("content");
   const [failedJobs, setFailedJobs] = useState(0);
   const [newFb, setNewFb] = useState(0);
 
@@ -74,13 +75,14 @@ export default function Admin() {
       <div className="page-head"><span className="eyebrow">{a.eyebrow}</span><h1>{a.title}</h1><p className="muted">{a.lead}</p></div>
 
       <div className="seg admin-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "content"} className={tab === "content" ? "active" : ""} onClick={() => setTab("content")}>{a.content}</button>
         <button role="tab" aria-selected={tab === "users"} className={tab === "users" ? "active" : ""} onClick={() => setTab("users")}>{a.users}</button>
         <button role="tab" aria-selected={tab === "metrics"} className={tab === "metrics" ? "active" : ""} onClick={() => setTab("metrics")}>{a.metricsTab}</button>
         <button role="tab" aria-selected={tab === "feedback"} className={tab === "feedback" ? "active" : ""} onClick={() => setTab("feedback")}>{a.feedback}{newFb > 0 && <span className="count">{newFb}</span>}</button>
         <button role="tab" aria-selected={tab === "jobs"} className={tab === "jobs" ? "active" : ""} onClick={() => setTab("jobs")}>{a.jobs}{failedJobs > 0 && <span className="count">{failedJobs}</span>}</button>
       </div>
 
-      {tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
+      {tab === "content" ? <AdminContent /> : tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
       <div className="admin-stats">
         {cards.map(([label, value], i) => (
           <motion.div className="glass stat" key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
@@ -116,7 +118,7 @@ export default function Admin() {
                 const self = u.id === user!.id;
                 return (
                   <tr key={u.id} className={u.is_active ? "" : "off"}>
-                    <td><b>{u.full_name || "—"}</b><small>{u.email}</small></td>
+                    <td><b>{u.full_name || "—"}</b><small>{u.email ?? u.username} · {a.roles[u.role] ?? u.role}</small></td>
                     <td>
                       <span className="badges">
                         {u.is_admin && <span className="badge accent">admin</span>}

@@ -71,15 +71,15 @@ async def _verified_user(client):
     return uid, tok
 
 
-async def test_localized_errors_and_locale(client):
+async def test_russian_errors_and_roles(client):
     bad = {"email": "x@b.com", "password": "nope-pass1"}
     assert (await client.post("/api/auth/login", json=bad)).json()["detail"] == "Неверный email или пароль"
-    r = await client.post("/api/auth/login", json=bad, headers={"Accept-Language": "en-GB,en;q=0.8,ru;q=0.5"})
-    assert r.json()["detail"] == "Invalid email or password"
-    r = await client.post("/api/auth/register", json={**REG, "password": "abcdefghij"}, headers={"Accept-Language": "en"})
-    assert "letters and digits" in r.json()["detail"][0]["msg"]
+    r = await client.post("/api/auth/login", json=bad, headers={"Accept-Language": "en-GB,en;q=0.8"})
+    assert r.json()["detail"] == "Неверный email или пароль"
+    r = await client.post("/api/auth/register", json={**REG, "password": "abcdefghij"})
+    assert "буквы и цифры" in r.json()["detail"][0]["msg"]
 
-    r = await client.post("/api/auth/register", json=REG, headers={"Accept-Language": "en"})
+    r = await client.post("/api/auth/register", json={**REG, "role": "parent"})
     from sqlalchemy import select
     from app.db import SessionLocal
     from app.models import User
@@ -87,11 +87,11 @@ async def test_localized_errors_and_locale(client):
     async with SessionLocal() as s:
         uid = str((await s.scalar(select(User))).id)
     r = await client.post("/api/auth/verify-email", json={"token": create_email_token(uid)})
-    assert r.json()["user"]["locale"] == "en"
+    assert r.json()["user"]["role"] == "parent"
     h = {"Authorization": "Bearer " + r.json()["access_token"]}
-    r = await client.patch("/api/me", json={"locale": "ru"}, headers=h)
-    assert r.json()["locale"] == "ru" and r.json()["full_name"] == ""
-    assert (await client.patch("/api/me", json={"locale": "de"}, headers=h)).status_code == 422
+    r = await client.patch("/api/me", json={"role": "student"}, headers=h)
+    assert r.json()["role"] == "student" and r.json()["full_name"] == ""
+    assert (await client.patch("/api/me", json={"role": "teacher"}, headers=h)).status_code == 422
 
 
 async def test_verify_token_single_use(client):

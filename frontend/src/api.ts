@@ -1,8 +1,9 @@
-import { dicts, getLang, type Lang } from "./i18n";
+import { dict } from "./i18n";
 
 export type User = {
-  id: string; email: string; full_name: string; avatar_url: string | null;
-  email_verified: boolean; is_admin: boolean; has_password: boolean; has_google: boolean; locale: Lang; created_at: string;
+  id: string; email: string | null; username: string | null; role: "student" | "parent"; parent_id: string | null;
+  full_name: string; avatar_url: string | null; email_verified: boolean; is_admin: boolean; has_password: boolean;
+  has_google: boolean; created_at: string;
 };
 export type TokenOut = { access_token: string; user: User };
 
@@ -17,12 +18,12 @@ function message(body: any, status: number): string {
   const d = body?.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d) && d[0]?.msg) return String(d[0].msg).replace(/^Value error, /, "");
-  return dicts[getLang()].common.errorStatus(status);
+  return dict.common.errorStatus(status);
 }
 
 let refreshing: Promise<TokenOut | null> | null = null;
 export function refreshSession(): Promise<TokenOut | null> {
-  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin", headers: { "Accept-Language": getLang() } })
+  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin", headers: { "Accept-Language": "ru" } })
     .then(async (r) => (r.ok ? ((await r.json()) as TokenOut) : null))
     .catch(() => null)
     .finally(() => (refreshing = null));
@@ -34,7 +35,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     method: opts.method ?? (opts.body || opts.blob ? "POST" : "GET"),
     credentials: "same-origin",
     headers: {
-      "Accept-Language": getLang(),
+      "Accept-Language": "ru",
       ...(opts.body ? { "Content-Type": "application/json" } : opts.blob ? { "Content-Type": opts.blob.type } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },

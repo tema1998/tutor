@@ -1,8 +1,9 @@
-import { ArrowUpRight, CreditCard, LayoutDashboard, LogOut, Newspaper, Shield, Settings, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
+import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, Shield, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
-import { nl, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
+import { quoteOfDay } from "../quotes";
 import { InboxProvider, useInbox } from "../inbox";
 import CommandCenter, { SearchTrigger } from "./CommandPalette";
 import FeedbackWidget from "./FeedbackWidget";
@@ -22,23 +23,36 @@ function ShellInner({ children }: { children: ReactNode }) {
   const { changelog } = useInbox();
   const { t } = useI18n();
   const s = t.shell;
-  const baseItems: { to: string; label: string; icon: LucideIcon; end: boolean; count?: number }[] = [
-    { to: "/app", label: s.dashboard, icon: LayoutDashboard, end: true },
-    { to: "/app/changelog", label: s.changelog, icon: Newspaper, end: false, count: changelog },
-    { to: "/app/billing", label: s.billing, icon: CreditCard, end: false },
-    { to: "/app/settings", label: s.settings, icon: Settings, end: false },
+  type Item = { to: string; label: string; icon: LucideIcon; end: boolean; count?: number; tab?: boolean };
+  const parent = user!.role === "parent";
+  const baseItems: Item[] = parent ? [
+    { to: "/app/family", label: s.children, icon: Users, end: false, tab: true },
+    { to: "/app/billing", label: s.billing, icon: CreditCard, end: false, tab: true },
+  ] : [
+    { to: "/app", label: s.dashboard, icon: LayoutDashboard, end: true, tab: true },
+    { to: "/app/stats", label: s.stats, icon: BarChart3, end: false, tab: true },
+    { to: "/app/family", label: s.family, icon: Users, end: false },
+    { to: "/app/billing", label: s.billing, icon: CreditCard, end: false, tab: true },
   ];
-  const items = user!.is_admin ? [...baseItems, { to: "/app/admin", label: s.admin, icon: Shield, end: false }] : baseItems;
+  const items: Item[] = [
+    ...baseItems,
+    { to: "/app/changelog", label: s.changelog, icon: Newspaper, end: false, count: changelog },
+    { to: "/app/settings", label: s.settings, icon: Settings, end: false, tab: true },
+    ...(user!.is_admin ? [{ to: "/app/admin", label: s.admin, icon: Shield, end: false }] : []),
+  ];
   const { pathname } = useLocation();
-  const initials = (user!.full_name || user!.email).slice(0, 2).toUpperCase();
+  const display = user!.full_name || user!.username || user!.email || "";
+  const initials = display.slice(0, 2).toUpperCase();
   const crumbs: Record<string, string> = {
     "/app/settings": s.settings, "/app/billing": s.billing, "/app/admin": s.adminCrumb, "/app/changelog": s.changelog,
+    "/app/stats": s.stats, "/app/family": parent ? s.children : s.family,
   };
+  const quote = quoteOfDay();
   return (
     <div className="shell">
       <aside className="sidebar glass">
         <Logo to="/app" />
-        <div className="workspace-badge"><span><Sparkles size={16} /></span><div><b>{s.workspace}</b><small>NOVA / WORKSPACE</small></div></div>
+        <div className="workspace-badge"><span><GraduationCap size={16} /></span><div><b>{s.workspace}</b><small>{parent ? s.parentBadge : s.studentBadge}</small></div></div>
         <SearchTrigger />
         <div><span className="nav-section-label mono">{s.navSection}</span><nav aria-label={s.navLabel}>
           {items.map(({ to, label, icon: I, end, count }, i) => (
@@ -47,11 +61,11 @@ function ShellInner({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav></div>
-        <div className="sidebar-note"><span className="eyebrow">{s.noteEyebrow}</span><p>{nl(s.note)}</p><Link className="text-link" to="/">{s.about} <ArrowUpRight size={13} /></Link></div>
+        <figure className="sidebar-note"><span className="eyebrow">{s.noteEyebrow}</span><p>{quote.text}</p><figcaption className="muted">— {quote.author}</figcaption></figure>
         <div className="side-foot">
           <div className="me">
             {user!.avatar_url ? <img src={user!.avatar_url} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{initials}</span>}
-            <div><b>{user!.full_name || s.yourAccount}</b><small>{user!.email}</small></div>
+            <div><b>{user!.full_name || s.yourAccount}</b><small>{user!.email ?? user!.username}</small></div>
           </div>
           <div className="side-controls"><span>{s.orbit}</span><div className="row"><NotificationBell /><Toggles /><button className="icon-btn" onClick={signOut} aria-label={t.common.logout}><LogOut size={17} /></button></div></div>
         </div>
@@ -70,7 +84,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       <CommandCenter />
 
       <nav className="tabbar glass" aria-label={s.mobileNav}>
-        {items.map(({ to, label, icon: I, end, count }) => (
+        {items.filter((i) => i.tab).map(({ to, label, icon: I, end, count }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => "tab" + (isActive ? " active" : "")}>
             <I size={18} /><span>{label}</span>{count ? <span className="nav-badge">{count}</span> : null}
           </NavLink>

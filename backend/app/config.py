@@ -6,8 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_name: str = "Nova SaaS"
-    default_locale: str = "ru"
+    app_name: str = "Skillio"
     environment: str = "development"
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
     secret_key: str = "change-me-in-production"
@@ -53,10 +52,17 @@ class Settings(BaseSettings):
     bepaid_test: bool = True
     bepaid_checkout_url: str = "https://checkout.bepaid.by"
     bepaid_gateway_url: str = "https://gateway.bepaid.by"
+    # AI explanations: "" = demo stub in development, disabled in production (add a provider in app/ai.py)
+    ai_provider: str = ""
+    max_children: int = 5
 
     @property
     def payment_provider(self) -> str:
         return self.billing_provider or ("" if self.is_prod else "fake")
+
+    @property
+    def ai(self) -> str:
+        return self.ai_provider or ("" if self.is_prod else "stub")
 
     @property
     def b2_region(self) -> str:

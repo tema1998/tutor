@@ -107,3 +107,20 @@ def decode_reset_token(token: str) -> tuple[str, str] | None:
 
 def reset_fingerprint_ok(password_hash: str | None, fp: str) -> bool:
     return secrets.compare_digest(_fingerprint(password_hash), fp)
+
+
+FAMILY_INVITE_DAYS = 7
+
+
+def create_family_token(student_id: str) -> tuple[str, datetime]:
+    """Invite link a student sends to a parent so the parent can link the account (and pay for it)."""
+    exp = datetime.now(timezone.utc) + timedelta(days=FAMILY_INVITE_DAYS)
+    return jwt.encode({"sub": student_id, "exp": exp, "typ": "family"}, get_settings().secret_key, algorithm="HS256"), exp
+
+
+def decode_family_token(token: str) -> str | None:
+    try:
+        data = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    return data["sub"] if data.get("typ") == "family" else None

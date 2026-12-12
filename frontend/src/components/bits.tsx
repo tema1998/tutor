@@ -8,8 +8,8 @@ import { useI18n } from "../i18n";
 
 export const Logo = ({ to = "/" }: { to?: string }) => (
   <Link to={to} className="logo" aria-label={useI18n().t.ui.logoLabel}>
-    <span className="logo-mark"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M8 24V8l16 16V8M17 8h7v7" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="square" strokeLinejoin="miter" /></svg></span>
-    <span>nova<span className="logo-period">.</span></span>
+    <span className="logo-mark"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M23 9.5C21.5 7.5 19 6.5 16 6.5c-4 0-6.5 2-6.5 4.8 0 6.4 13.5 3.6 13.5 10 0 2.9-2.8 4.9-7 4.9-3.2 0-5.8-1.1-7.5-3.2M25 5l2-2" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="square" /></svg></span>
+    <span>skillio<span className="logo-period">.</span></span>
   </Link>
 );
 
@@ -25,24 +25,14 @@ export function Orbit() {
         <circle cx="300" cy="51" r="5" fill="currentColor" stroke="none" />
         <circle cx="549" cy="300" r="4" fill="currentColor" stroke="none" />
       </svg>
-      <div className="orbit-core"><svg viewBox="0 0 100 100" fill="none"><path d="M28 72V28l44 44V28M50 28h22v22" stroke="currentColor" strokeWidth="7" /></svg></div>
+      <div className="orbit-core"><svg viewBox="0 0 100 100" fill="none"><path d="M70 32c-4.5-6-11.5-9-20-9-11.5 0-19 5.8-19 14 0 18.5 39 10.5 39 29 0 8.5-8 14-20 14-9.5 0-17-3.3-22-9.3" stroke="currentColor" strokeWidth="8" /></svg></div>
       <span className="orbit-satellite" />
     </div>
   );
 }
 
-export function LangToggle() {
-  const { lang, t, setLang } = useI18n();
-  const next = lang === "ru" ? "en" : "ru";
-  return (
-    <button className="icon-btn lang-btn" onClick={() => setLang(next)} aria-label={t.ui.switchLang} title={t.ui.switchLang} lang={next}>
-      {next.toUpperCase()}
-    </button>
-  );
-}
-
-/** Language + theme switches, shown together in every header. */
-export const Toggles = () => <div className="row toggles"><LangToggle /><ThemeToggle /></div>;
+/** Header switches (theme). */
+export const Toggles = () => <div className="row toggles"><ThemeToggle /></div>;
 
 export function flipTheme() {
   const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -94,13 +84,15 @@ export function Field(props: React.InputHTMLAttributes<HTMLInputElement> & { lab
 
 declare global { interface Window { google?: any } }
 
-export function GoogleButton({ acceptTerms }: { acceptTerms: boolean }) {
+export function GoogleButton({ acceptTerms, role = "student" }: { acceptTerms: boolean; role?: "student" | "parent" }) {
   const ref = useRef<HTMLDivElement>(null);
   const accept = useRef(acceptTerms);
   accept.current = acceptTerms;
+  const roleRef = useRef(role);
+  roleRef.current = role;
   const { signIn } = useAuth();
   const toast = useToast();
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const msg = useRef(t.ui);
   msg.current = t.ui;
   const [clientId, setClientId] = useState("");
@@ -115,7 +107,7 @@ export function GoogleButton({ acceptTerms }: { acceptTerms: boolean }) {
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: async (res: { credential: string }) => {
-          try { await signIn("/auth/google", { credential: res.credential, accept_terms: accept.current }); }
+          try { await signIn("/auth/google", { credential: res.credential, accept_terms: accept.current, role: roleRef.current }); }
           catch (e) {
             const m = e instanceof ApiError ? e.message : msg.current.googleError;
             toast(m === "consent_required" ? msg.current.consentRequired : m, "err");
@@ -123,7 +115,7 @@ export function GoogleButton({ acceptTerms }: { acceptTerms: boolean }) {
         },
       });
       window.google.accounts.id.renderButton(ref.current, {
-        theme: "filled_black", size: "large", shape: "pill", width: 320, text: "continue_with", locale: lang,
+        theme: "filled_black", size: "large", shape: "pill", width: 320, text: "continue_with", locale: "ru",
       });
     };
     if (window.google?.accounts) return init();
@@ -132,7 +124,7 @@ export function GoogleButton({ acceptTerms }: { acceptTerms: boolean }) {
     s.async = true;
     s.onload = init;
     document.head.appendChild(s);
-  }, [clientId, signIn, toast, lang]);
+  }, [clientId, signIn, toast]);
 
   if (!clientId) return null;
   return <><div className="google-wrap" ref={ref} /><div className="divider"><span>{t.ui.orEmail}</span></div></>;

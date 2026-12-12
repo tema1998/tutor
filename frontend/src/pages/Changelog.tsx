@@ -24,7 +24,7 @@ export default function Changelog() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [composing, setComposing] = useState(false);
-  const [form, setForm] = useState({ tag: "new", title_ru: "", title_en: "", body_ru: "", body_en: "" });
+  const [form, setForm] = useState({ tag: "new", title_ru: "", body_ru: "" });
   const [notify, setNotify] = useState(true);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => toast(e instanceof ApiError ? e.message : c.error, "err"), [toast, c.error]);
@@ -50,7 +50,7 @@ export default function Changelog() {
       await api("/admin/changelog", { body: { ...form, notify } });
       toast(w.publishedToast);
       setComposing(false);
-      setForm({ tag: "new", title_ru: "", title_en: "", body_ru: "", body_en: "" });
+      setForm({ tag: "new", title_ru: "", body_ru: "" });
       setPage(0);
       load();
     } catch (err) { fail(err); }
@@ -93,20 +93,10 @@ export default function Changelog() {
                 </button>
               ))}
             </div>
-            <div className="cols changelog-cols">
-              <div>
-                <Field label={w.titleRu} required maxLength={200} value={form.title_ru}
-                  onChange={(e) => setForm({ ...form, title_ru: e.target.value })} />
-                <textarea className="changelog-text" rows={3} maxLength={5000} value={form.body_ru}
-                  onChange={(e) => setForm({ ...form, body_ru: e.target.value })} placeholder={w.bodyRu} />
-              </div>
-              <div>
-                <Field label={w.titleEn} maxLength={200} value={form.title_en}
-                  onChange={(e) => setForm({ ...form, title_en: e.target.value })} />
-                <textarea className="changelog-text" rows={3} maxLength={5000} value={form.body_en}
-                  onChange={(e) => setForm({ ...form, body_en: e.target.value })} placeholder={w.bodyEn} />
-              </div>
-            </div>
+            <Field label={w.titleRu} required maxLength={200} value={form.title_ru}
+              onChange={(e) => setForm({ ...form, title_ru: e.target.value })} />
+            <textarea className="changelog-text" rows={3} maxLength={5000} value={form.body_ru}
+              onChange={(e) => setForm({ ...form, body_ru: e.target.value })} placeholder={w.bodyRu} />
             <label className="check"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
               <span>{w.notify}</span></label>
             <button className="btn primary" disabled={!form.title_ru.trim()}><Megaphone size={15} /> {w.publishNow}</button>

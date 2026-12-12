@@ -1,170 +1,113 @@
-from contextvars import ContextVar
-
-from .config import get_settings
-
-LANGS = ("ru", "en")
-_lang: ContextVar[str | None] = ContextVar("lang", default=None)
-
-
-def default_lang() -> str:
-    lang = get_settings().default_locale
-    return lang if lang in LANGS else LANGS[0]
-
-
-def parse(header: str | None) -> str:
-    """First supported language from an Accept-Language header (clients list them in preference order)."""
-    for part in (header or "").split(","):
-        code = part.split(";")[0].strip().lower()[:2]
-        if code in LANGS:
-            return code
-    return default_lang()
-
-
-def set_lang(header: str | None) -> None:
-    _lang.set(parse(header))
-
-
-def get_lang() -> str:
-    return _lang.get() or default_lang()
+"""User-facing API messages. The product is Russian-only: add new texts here, never hard-code them in routers."""
 
 
 def t(key: str, lang: str | None = None, **kw) -> str:
-    m = MESSAGES[key]
-    return m.get(lang or get_lang(), m["ru"]).format(**kw)
+    return MESSAGES[key].format(**kw)
 
 
-MESSAGES: dict[str, dict[str, str]] = {
-    "auth_required": {"ru": "Требуется авторизация", "en": "Authentication required"},
-    "forbidden": {"ru": "Недостаточно прав", "en": "Insufficient permissions"},
-    "too_many_requests": {"ru": "Слишком много запросов. Попробуйте позже.", "en": "Too many requests. Please try again later."},
-    "request_too_large": {"ru": "Слишком большой запрос", "en": "Request is too large"},
-    "password_common": {"ru": "Слишком простой пароль", "en": "Password is too common"},
-    "password_weak": {"ru": "Пароль должен содержать буквы и цифры", "en": "Password must contain letters and digits"},
-    "message_short": {"ru": "Сообщение слишком короткое", "en": "Message is too short"},
-    "consent_needed": {
-        "ru": "Необходимо согласие на обработку персональных данных и условия оферты",
-        "en": "You must accept the terms and consent to the processing of personal data",
-    },
-    "email_taken": {"ru": "Пользователь с таким email уже существует", "en": "A user with this email already exists"},
-    "verification_sent": {"ru": "Письмо с подтверждением отправлено", "en": "Confirmation email sent"},
-    "email_sent_if_exists": {"ru": "Если аккаунт существует, письмо отправлено", "en": "If the account exists, an email has been sent"},
-    "link_invalid": {"ru": "Ссылка недействительна или устарела", "en": "The link is invalid or has expired"},
-    "too_many_attempts": {"ru": "Слишком много неудачных попыток. Попробуйте позже.", "en": "Too many failed attempts. Please try again later."},
-    "invalid_credentials": {"ru": "Неверный email или пароль", "en": "Invalid email or password"},
-    "verify_email_first": {
-        "ru": "Подтвердите email: проверьте почту или запросите письмо повторно",
-        "en": "Please confirm your email: check your inbox or request a new email",
-    },
-    "google_disabled": {"ru": "Вход через Google не настроен", "en": "Google sign-in is not configured"},
-    "google_token_invalid": {"ru": "Недействительный токен Google", "en": "Invalid Google token"},
-    "google_email_unverified": {"ru": "Email Google не подтверждён", "en": "Google email is not verified"},
-    "account_disabled": {"ru": "Аккаунт отключён", "en": "Account is disabled"},
-    "session_invalid": {"ru": "Сессия недействительна", "en": "Session is invalid"},
-    "session_expired": {"ru": "Сессия истекла", "en": "Session has expired"},
-    "wrong_current_password": {"ru": "Текущий пароль указан неверно", "en": "Current password is incorrect"},
-    "wrong_password": {"ru": "Неверный пароль", "en": "Incorrect password"},
-    "email_same": {"ru": "Это ваш текущий email", "en": "This is already your email"},
-    "email_change_sent": {
-        "ru": "Мы отправили ссылку для подтверждения на новый адрес",
-        "en": "We've sent a confirmation link to the new address",
-    },
-    "storage_disabled": {"ru": "Хранилище файлов не настроено", "en": "File storage is not configured"},
-    "file_too_large": {"ru": "Файл слишком большой", "en": "File is too large"},
-    "unsupported_image": {"ru": "Поддерживаются JPEG, PNG и WebP", "en": "Only JPEG, PNG and WebP are supported"},
-    "storage_failed": {"ru": "Не удалось сохранить файл. Попробуйте позже", "en": "Could not save the file. Please try again later"},
-    "cannot_modify_self": {"ru": "Нельзя менять собственную учётную запись", "en": "You cannot modify your own account"},
-    "user_not_found": {"ru": "Пользователь не найден", "en": "User not found"},
-    "feedback_not_found": {"ru": "Обращение не найдено", "en": "Feedback not found"},
-    "job_not_found": {"ru": "Задача не найдена", "en": "Job not found"},
-    "job_retry_invalid": {"ru": "Повторить можно только упавшую или ожидающую задачу", "en": "Only failed or queued jobs can be retried"},
-    "job_delete_running": {"ru": "Нельзя удалить выполняющуюся задачу", "en": "A running job cannot be deleted"},
-    "billing_disabled": {"ru": "Оплата пока не подключена", "en": "Payments are not enabled yet"},
-    "plan_not_found": {"ru": "Тариф не найден", "en": "Plan not found"},
-    "already_subscribed": {
-        "ru": "Этот тариф уже оформлен с автопродлением",
-        "en": "You already have this plan with auto-renewal",
-    },
-    "payment_provider_error": {
-        "ru": "Платёжный сервис недоступен. Попробуйте позже",
-        "en": "The payment service is unavailable. Please try again later",
-    },
-    "payment_not_found": {"ru": "Платёж не найден", "en": "Payment not found"},
-    "no_saved_card": {
-        "ru": "Нет сохранённой карты или активного тарифа — оформите подписку заново",
-        "en": "No saved card or active plan — please subscribe again",
-    },
-    "plan_feature_required": {
-        "ru": "Эта возможность доступна на платном тарифе",
-        "en": "This feature is available on a paid plan",
-    },
-    "plan_limit_reached": {
-        "ru": "Достигнут лимит тарифа ({limit}). Перейдите на тариф выше",
-        "en": "Plan limit reached ({limit}). Please upgrade your plan",
-    },
-    "billing_description": {"ru": "{app}: тариф {plan}, 1 месяц", "en": "{app}: {plan} plan, 1 month"},
-    "email_payment_subject": {"ru": "Оплата прошла: {app} {plan}", "en": "Payment received: {app} {plan}"},
-    "email_payment_body": {
-        "ru": "Здравствуйте!\n\nПлатёж на {amount} прошёл успешно. Тариф {plan} действует до {date}.\n{renew}\n\nУправление тарифом: {link}",
-        "en": "Hello!\n\nYour payment of {amount} was successful. The {plan} plan is active until {date}.\n{renew}\n\nManage your plan: {link}",
-    },
-    "email_renew_auto": {
-        "ru": "Автопродление включено: следующее списание {date}. Отключить его можно в любой момент на странице тарифа.",
-        "en": "Auto-renewal is on: the next charge is on {date}. You can turn it off at any time on the plan page.",
-    },
-    "email_renew_manual": {
-        "ru": "Автопродление выключено — мы напомним об окончании срока заранее.",
-        "en": "Auto-renewal is off — we will remind you before the plan expires.",
-    },
-    "email_renew_failed_subject": {"ru": "Не удалось продлить {app} {plan}", "en": "Could not renew {app} {plan}"},
-    "email_renew_failed_body": {
-        "ru": "Здравствуйте!\n\nНе удалось списать {amount} за продление тарифа {plan} (причина: {reason}).\nМы повторим попытку {date}, доступ к тарифу пока сохраняется.\n\nПроверьте карту или оплатите вручную: {link}",
-        "en": "Hello!\n\nWe could not charge {amount} to renew the {plan} plan (reason: {reason}).\nWe will retry on {date}; your plan stays active meanwhile.\n\nCheck your card or pay manually: {link}",
-    },
-    "email_sub_ended_subject": {"ru": "Тариф {plan} в {app} отключён", "en": "Your {app} {plan} plan has ended"},
-    "email_sub_ended_body": {
-        "ru": "Здравствуйте!\n\nНам так и не удалось списать {amount} за продление тарифа {plan}, поэтому автопродление отключено и аккаунт переведён на бесплатный тариф.\n\nОформить тариф снова: {link}",
-        "en": "Hello!\n\nWe were unable to charge {amount} to renew the {plan} plan, so auto-renewal has been turned off and your account is now on the free plan.\n\nSubscribe again: {link}",
-    },
-    "email_expiring_subject": {"ru": "Тариф {plan} в {app} скоро закончится", "en": "Your {app} {plan} plan expires soon"},
-    "email_expiring_body": {
-        "ru": "Здравствуйте!\n\nТариф {plan} действует до {date}. Чтобы не потерять доступ, продлите его: {link}",
-        "en": "Hello!\n\nYour {plan} plan is active until {date}. Renew it to keep access: {link}",
-    },
-    "email_verify_subject": {"ru": "Подтверждение регистрации в {app}", "en": "Confirm your {app} registration"},
-    "email_verify_body": {
-        "ru": "Здравствуйте!\n\nПодтвердите регистрацию в {app}, перейдя по ссылке:\n{link}\n\nСсылка действует {hours} ч. Если вы не регистрировались — просто проигнорируйте письмо.",
-        "en": "Hello!\n\nPlease confirm your {app} registration by following this link:\n{link}\n\nThe link is valid for {hours} h. If you did not sign up, just ignore this email.",
-    },
-    "email_reset_subject": {"ru": "Сброс пароля в {app}", "en": "Reset your {app} password"},
-    "email_reset_body": {
-        "ru": "Здравствуйте!\n\nЧтобы задать новый пароль в {app}, перейдите по ссылке:\n{link}\n\nСсылка действует {minutes} мин и работает один раз. Если вы не запрашивали сброс — просто проигнорируйте письмо.",
-        "en": "Hello!\n\nTo set a new {app} password, follow this link:\n{link}\n\nThe link is valid for {minutes} min and works once. If you did not request a reset, just ignore this email.",
-    },
-    "email_change_subject": {"ru": "Подтверждение нового email в {app}", "en": "Confirm your new {app} email"},
-    "email_change_body": {
-        "ru": "Здравствуйте!\n\nВ аккаунте {app} запрошена смена email на этот адрес. Подтвердите её, перейдя по ссылке:\n{link}\n\nСсылка действует {hours} ч и работает один раз. Если вы ничего не запрашивали — просто проигнорируйте письмо.",
-        "en": "Hello!\n\nA request was made to change the email of a {app} account to this address. Confirm it by following this link:\n{link}\n\nThe link is valid for {hours} h and works once. If you did not request this, just ignore this email.",
-    },
-    "email_changed_subject": {"ru": "Email вашего аккаунта {app} изменён", "en": "Your {app} account email was changed"},
-    "email_changed_body": {
-        "ru": "Здравствуйте!\n\nEmail вашего аккаунта {app} изменён на {new}. Все активные сессии завершены, письма теперь приходят на новый адрес.\n\nЕсли это были не вы — срочно свяжитесь с поддержкой, ответив на это письмо.",
-        "en": "Hello!\n\nThe email of your {app} account was changed to {new}. All active sessions were signed out, and emails now go to the new address.\n\nIf this wasn't you, contact support right away by replying to this email.",
-    },
-    "notification_not_found": {"ru": "Уведомление не найдено", "en": "Notification not found"},
-    "changelog_not_found": {"ru": "Запись не найдена", "en": "Entry not found"},
-    "notif_welcome_title": {"ru": "Добро пожаловать в {app}", "en": "Welcome to {app}"},
-    "notif_welcome_body": {
-        "ru": "Нажмите Ctrl + K (⌘K на Mac), чтобы открыть палитру команд, или «?» — чтобы увидеть все горячие клавиши.",
-        "en": "Press Ctrl + K (⌘K on Mac) to open the command palette, or “?” to see all keyboard shortcuts.",
-    },
-    "notif_password_changed_title": {"ru": "Пароль изменён", "en": "Your password was changed"},
-    "notif_password_changed_body": {
-        "ru": "Все остальные сессии завершены. Если это были не вы — сразу сбросьте пароль.",
-        "en": "All other sessions were signed out. If this wasn't you, reset your password right away.",
-    },
-    "email_changelog_subject": {"ru": "Что нового в {app}: {title}", "en": "What's new in {app}: {title}"},
-    "email_changelog_body": {
-        "ru": "Здравствуйте!\n\n{title}\n\n{body}\n\nВсе обновления: {link}\n\nВы получили это письмо, потому что включили новости продукта. Отключить: {settings}",
-        "en": "Hello!\n\n{title}\n\n{body}\n\nAll updates: {link}\n\nYou received this email because product news is turned on. Turn it off: {settings}",
-    },
+MESSAGES: dict[str, str] = {
+    "auth_required": "Требуется авторизация",
+    "forbidden": "Недостаточно прав",
+    "too_many_requests": "Слишком много запросов. Попробуйте позже.",
+    "request_too_large": "Слишком большой запрос",
+    "password_common": "Слишком простой пароль",
+    "password_weak": "Пароль должен содержать буквы и цифры",
+    "message_short": "Сообщение слишком короткое",
+    "consent_needed": "Необходимо согласие на обработку персональных данных и условия оферты",
+    "email_taken": "Пользователь с таким email уже существует",
+    "verification_sent": "Письмо с подтверждением отправлено",
+    "email_sent_if_exists": "Если аккаунт существует, письмо отправлено",
+    "link_invalid": "Ссылка недействительна или устарела",
+    "too_many_attempts": "Слишком много неудачных попыток. Попробуйте позже.",
+    "invalid_credentials": "Неверный email или пароль",
+    "verify_email_first": "Подтвердите email: проверьте почту или запросите письмо повторно",
+    "google_disabled": "Вход через Google не настроен",
+    "google_token_invalid": "Недействительный токен Google",
+    "google_email_unverified": "Email Google не подтверждён",
+    "account_disabled": "Аккаунт отключён",
+    "session_invalid": "Сессия недействительна",
+    "session_expired": "Сессия истекла",
+    "wrong_current_password": "Текущий пароль указан неверно",
+    "wrong_password": "Неверный пароль",
+    "email_same": "Это ваш текущий email",
+    "email_change_sent": "Мы отправили ссылку для подтверждения на новый адрес",
+    "storage_disabled": "Хранилище файлов не настроено",
+    "file_too_large": "Файл слишком большой",
+    "unsupported_image": "Поддерживаются JPEG, PNG и WebP",
+    "storage_failed": "Не удалось сохранить файл. Попробуйте позже",
+    "cannot_modify_self": "Нельзя менять собственную учётную запись",
+    "user_not_found": "Пользователь не найден",
+    "feedback_not_found": "Обращение не найдено",
+    "job_not_found": "Задача не найдена",
+    "job_retry_invalid": "Повторить можно только упавшую или ожидающую задачу",
+    "job_delete_running": "Нельзя удалить выполняющуюся задачу",
+    "billing_disabled": "Оплата пока не подключена",
+    "plan_not_found": "Тариф не найден",
+    "already_subscribed": "Этот тариф уже оформлен с автопродлением",
+    "payment_provider_error": "Платёжный сервис недоступен. Попробуйте позже",
+    "payment_not_found": "Платёж не найден",
+    "no_saved_card": "Нет сохранённой карты или активного тарифа — оформите подписку заново",
+    "plan_feature_required": "Эта возможность доступна на платном тарифе",
+    "plan_limit_reached": "Достигнут лимит тарифа ({limit}). Перейдите на тариф выше",
+    "billing_description": "{app}: тариф «{plan}», 1 месяц",
+    "email_payment_subject": "Оплата прошла: {app} {plan}",
+    "email_payment_body": "Здравствуйте!\n\nПлатёж на {amount} прошёл успешно. Тариф {plan} действует до {date}.\n{renew}\n\nУправление тарифом: {link}",
+    "email_renew_auto": "Автопродление включено: следующее списание {date}. Отключить его можно в любой момент на странице тарифа.",
+    "email_renew_manual": "Автопродление выключено — мы напомним об окончании срока заранее.",
+    "email_renew_failed_subject": "Не удалось продлить {app} {plan}",
+    "email_renew_failed_body": "Здравствуйте!\n\nНе удалось списать {amount} за продление тарифа {plan} (причина: {reason}).\nМы повторим попытку {date}, доступ к тарифу пока сохраняется.\n\nПроверьте карту или оплатите вручную: {link}",
+    "email_sub_ended_subject": "Тариф {plan} в {app} отключён",
+    "email_sub_ended_body": "Здравствуйте!\n\nНам так и не удалось списать {amount} за продление тарифа {plan}, поэтому автопродление отключено и аккаунт переведён на бесплатный тариф.\n\nОформить тариф снова: {link}",
+    "email_expiring_subject": "Тариф {plan} в {app} скоро закончится",
+    "email_expiring_body": "Здравствуйте!\n\nТариф {plan} действует до {date}. Чтобы не потерять доступ, продлите его: {link}",
+    "email_verify_subject": "Подтверждение регистрации в {app}",
+    "email_verify_body": "Здравствуйте!\n\nПодтвердите регистрацию в {app}, перейдя по ссылке:\n{link}\n\nСсылка действует {hours} ч. Если вы не регистрировались — просто проигнорируйте письмо.",
+    "email_reset_subject": "Сброс пароля в {app}",
+    "email_reset_body": "Здравствуйте!\n\nЧтобы задать новый пароль в {app}, перейдите по ссылке:\n{link}\n\nСсылка действует {minutes} мин и работает один раз. Если вы не запрашивали сброс — просто проигнорируйте письмо.",
+    "email_change_subject": "Подтверждение нового email в {app}",
+    "email_change_body": "Здравствуйте!\n\nВ аккаунте {app} запрошена смена email на этот адрес. Подтвердите её, перейдя по ссылке:\n{link}\n\nСсылка действует {hours} ч и работает один раз. Если вы ничего не запрашивали — просто проигнорируйте письмо.",
+    "email_changed_subject": "Email вашего аккаунта {app} изменён",
+    "email_changed_body": "Здравствуйте!\n\nEmail вашего аккаунта {app} изменён на {new}. Все активные сессии завершены, письма теперь приходят на новый адрес.\n\nЕсли это были не вы — срочно свяжитесь с поддержкой, ответив на это письмо.",
+    "notification_not_found": "Уведомление не найдено",
+    "changelog_not_found": "Запись не найдена",
+    "notif_password_changed_title": "Пароль изменён",
+    "notif_password_changed_body": "Все остальные сессии завершены. Если это были не вы — сразу сбросьте пароль.",
+    "email_changelog_subject": "Что нового в {app}: {title}",
+    "email_changelog_body": "Здравствуйте!\n\n{title}\n\n{body}\n\nВсе обновления: {link}\n\nВы получили это письмо, потому что включили новости продукта. Отключить: {settings}",
+    "notif_welcome_title": "Добро пожаловать в {app}",
+    "notif_welcome_body": "Начните с тренажёра: несколько заданий каждый день — и навык растёт сам. Ctrl + K открывает быстрый поиск по кабинету.",
+    "notif_child_linked_title": "Ученик подключён",
+    "notif_child_linked_body": "{name} теперь в вашем семейном кабинете: прогресс и оплата — в разделе «Дети».",
+    "notif_parent_linked_title": "Родитель подключён",
+    "notif_parent_linked_body": "{name} видит ваш прогресс и может оплатить подписку.",
+    "role_has_parent": "Аккаунт ученика привязан к родителю — его нельзя сделать родительским",
+    "role_has_children": "Сначала удалите или отвяжите детей",
+    "student_not_found": "Ученик не найден",
+    "parents_only": "Доступно только в аккаунте родителя",
+    "students_only": "Доступно только в аккаунте ученика",
+    "username_taken": "Этот логин уже занят",
+    "username_invalid": "Логин: 3–40 символов — латинские буквы, цифры, точка, дефис или подчёркивание",
+    "children_limit": "Можно добавить не больше {limit} детей",
+    "child_own_account": "У ученика свой аккаунт с email — пароль он меняет сам",
+    "child_managed": "Этот аккаунт создан родителем и не может быть отвязан",
+    "invite_invalid": "Приглашение недействительно или устарело — попросите ученика прислать новую ссылку",
+    "invite_already_linked": "Этот ученик уже привязан к другому родителю",
+    "subject_not_found": "Предмет не найден",
+    "subject_exists": "Предмет с таким кодом уже существует",
+    "topic_not_found": "Тема не найдена",
+    "task_not_found": "Задание не найдено",
+    "task_invalid_options": "Добавьте минимум два непустых варианта ответа",
+    "task_invalid_answer": "Укажите правильный ответ",
+    "variant_not_found": "Вариант не найден",
+    "variant_tasks_invalid": "В варианте есть задания другого предмета или несуществующие задания",
+    "not_enough_tasks": "Недостаточно опубликованных заданий: в части A — {a}, в части B — {b}",
+    "exam_not_found": "Тест не найден",
+    "exam_finished": "Тест уже завершён",
+    "exam_empty": "В этом варианте пока нет заданий",
+    "daily_tasks_limit": "Бесплатные задания на сегодня закончились ({limit} в день). С подпиской можно заниматься без ограничений",
+    "weekly_exams_limit": "На бесплатном тарифе доступен {limit} пробный тест в неделю. С подпиской — без ограничений",
+    "daily_ai_limit": "ИИ-объяснения на сегодня закончились ({limit} в день)",
+    "ai_disabled": "ИИ-объяснения пока не подключены",
+    "ai_answer_first": "Сначала ответьте на задание — потом разберём его вместе",
+    "ai_failed": "ИИ-репетитор сейчас недоступен. Попробуйте чуть позже",
 }

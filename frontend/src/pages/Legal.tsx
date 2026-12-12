@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Logo, Toggles } from "../components/bits";
-import { useI18n, type Lang } from "../i18n";
+import { useI18n } from "../i18n";
 
 /* ВАЖНО: заполните реквизиты оператора и согласуйте тексты с юристом перед запуском. */
 const OP = {
@@ -23,10 +23,12 @@ const ru: Record<string, Doc> = {
         "Политика разработана в соответствии с Законом Республики Беларусь от 07.05.2021 № 99-З «О защите персональных данных».",
       ]],
       ["2. Какие данные мы обрабатываем", [
-        "Адрес электронной почты, имя, хэш пароля (сам пароль не хранится), идентификатор и фото профиля Google (при входе через Google), дата согласия и версия принятых условий, язык интерфейса, техническая информация о сессиях (User-Agent, время входа).",
+        "Адрес электронной почты или логин, имя, роль (ученик или родитель), связь аккаунтов родителя и ребёнка, хэш пароля (сам пароль не хранится), идентификатор и фото профиля Google (при входе через Google), дата согласия и версия принятых условий, техническая информация о сессиях (User-Agent, время входа).",
+        "Учебные данные: ответы на задания, результаты пробных тестов, статистика прогресса и запросы ИИ-объяснений. Эти данные видят сам ученик и привязанный к нему родитель.",
       ]],
       ["3. Цели и правовые основания", [
-        "Регистрация и аутентификация, предоставление доступа к сервису, обеспечение безопасности, связь с пользователем. Основание — согласие субъекта персональных данных (ст. 5 Закона № 99-З), а также исполнение договора.",
+        "Регистрация и аутентификация, подготовка к тестированию (подбор заданий, проверка ответов, статистика), предоставление доступа к сервису, обеспечение безопасности, связь с пользователем. Основание — согласие субъекта персональных данных (ст. 5 Закона № 99-З), а также исполнение договора.",
+        "Аккаунт ребёнку может создать родитель (законный представитель): в этом случае согласие на обработку данных ребёнка даёт родитель. Аккаунты, созданные родителем, удаляются вместе с аккаунтом родителя.",
       ]],
       ["4. Сроки хранения", [
         "Данные хранятся, пока действует аккаунт. После удаления аккаунта персональные данные удаляются из базы данных без возможности восстановления; резервные копии перезаписываются в установленный срок ротации.",
@@ -64,76 +66,17 @@ const ru: Record<string, Doc> = {
     title: "Политика использования cookie",
     body: [
       ["Что мы используем", [
-        "Только технически необходимые данные: cookie refresh_token (httpOnly, поддержание сессии) и localStorage-значения theme (тема оформления), lang (язык интерфейса) и cookie_ack (подтверждение уведомления). Аналитические и рекламные cookie не используются.",
+        "Только технически необходимые данные: cookie refresh_token (httpOnly, поддержание сессии) и localStorage-значения theme (тема оформления) и cookie_ack (подтверждение уведомления). Аналитические и рекламные cookie не используются.",
         "При использовании входа через Google загружается скрипт Google Identity Services, который может устанавливать собственные cookie.",
       ]],
     ],
   },
 };
 
-const en: Record<string, Doc> = {
-  privacy: {
-    title: "Personal Data Processing Policy",
-    body: [
-      ["1. Operator", [
-        `Personal data operator: ${OP.name}, UNP ${OP.unp}, ${OP.address}. Contact for data processing matters: ${OP.email}.`,
-        "This policy has been developed in accordance with Law of the Republic of Belarus No. 99-Z of 07.05.2021 \"On Personal Data Protection\".",
-      ]],
-      ["2. What data we process", [
-        "Email address, name, password hash (the password itself is not stored), Google ID and profile photo (when signing in with Google), consent date and version of the accepted terms, interface language, technical session information (User-Agent, sign-in time).",
-      ]],
-      ["3. Purposes and legal grounds", [
-        "Registration and authentication, providing access to the service, ensuring security, communicating with the user. Legal grounds: consent of the data subject (Art. 5 of Law No. 99-Z) and performance of a contract.",
-      ]],
-      ["4. Retention periods", [
-        "Data is kept while the account exists. After the account is deleted, personal data is permanently removed from the database; backups are overwritten within the established rotation period.",
-      ]],
-      ["5. Data subject rights", [
-        "You have the right to: receive information about the processing of your data and a copy of it (\"Settings → Download my data\"); request changes to your data; withdraw consent and request that processing stop and the data be deleted (\"Settings → Delete account\"); appeal the operator's actions to the National Personal Data Protection Center. Send requests to the address specified in clause 1; a response is provided within 15 days.",
-      ]],
-      ["6. Cross-border transfer", [
-        "Data is stored on servers located in [Republic of Belarus / specify country]. When signing in with Google, identification data is transferred to Google LLC (USA); this transfer happens only at your choice and with your consent, and you are informed that the recipient country may not provide an adequate level of protection of data subjects' rights (Art. 9 of Law No. 99-Z). You may choose not to use Google sign-in.",
-      ]],
-      ["7. Data protection", [
-        "Legal, organizational and technical measures are applied: channel encryption (HTTPS), Argon2 password hashing, access restriction, request rate limiting, session token rotation.",
-      ]],
-      ["8. Changes", [`Version of ${OP.updated}. Users will be notified of material changes.`]],
-    ],
-  },
-  terms: {
-    title: "Terms of Use",
-    body: [
-      ["1. General provisions", [
-        `These terms constitute a public offer by ${OP.name} (UNP ${OP.unp}) to use the service. Registration means acceptance of the offer.`,
-      ]],
-      ["2. Account", ["The user must provide accurate information, keep the password secret and is responsible for all actions performed under their account."]],
-      ["3. Acceptable use", ["It is prohibited to use the service for purposes that violate the legislation of the Republic of Belarus, to disrupt the service or to infringe the rights of third parties."]],
-      ["4. Payment", [
-        "Plan prices are listed on the \"Plan & billing\" page in Belarusian rubles per month. Payment is made by bank card through the payment provider [bePaid / specify]; card data is processed by the provider, the service stores only a card token and the last 4 digits.",
-        "A one-off payment extends the plan by one month. By subscribing, the user authorizes a monthly automatic charge of the plan price to the saved card until cancelled. Auto-renewal can be turned off at any time on the \"Plan & billing\" page; the paid period remains available. If a charge fails, up to three retries are made, after which the account is moved to the free plan.",
-        "[Refund policy and contact details for claims — fill in.]",
-      ]],
-      ["5. Liability", ["The service is provided \"as is\" to the extent permitted by the legislation of the Republic of Belarus. Disputes are governed by the law of the Republic of Belarus."]],
-      ["6. Changes to the terms", [`Version of ${OP.updated}. Users will be notified of changes to the terms.`]],
-    ],
-  },
-  cookies: {
-    title: "Cookie Policy",
-    body: [
-      ["What we use", [
-        "Only strictly necessary data: the refresh_token cookie (httpOnly, keeps you signed in) and the localStorage values theme (color theme), lang (interface language) and cookie_ack (notice acknowledgement). No analytics or advertising cookies are used.",
-        "When you use Google sign-in, the Google Identity Services script is loaded, which may set its own cookies.",
-      ]],
-    ],
-  },
-};
-
-const docs: Record<Lang, Record<string, Doc>> = { ru, en };
-
 export default function Legal() {
   const { doc } = useParams();
-  const { lang, t } = useI18n();
-  const d = doc ? docs[lang][doc] : undefined;
+  const { t } = useI18n();
+  const d = doc ? ru[doc] : undefined;
   if (!d) return <Navigate to="/" replace />;
   return (
     <div className="legal">
@@ -141,7 +84,6 @@ export default function Legal() {
       <main id="main-content"><article className="glass panel">
         <Link to="/" className="back"><ArrowLeft size={16} /> {t.common.toHome}</Link>
         <h1>{d.title}</h1>
-        {lang === "en" && <p className="muted">This translation is provided for convenience. In case of any discrepancy, the Russian version prevails.</p>}
         {d.body.map(([h, ps]) => (
           <section key={h}><h3>{h}</h3>{ps.map((p) => <p key={p}>{p}</p>)}</section>
         ))}

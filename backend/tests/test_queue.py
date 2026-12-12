@@ -159,10 +159,9 @@ async def test_register_sends_email_via_queue(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         r = await c.post(
             "/api/auth/register", json={"email": "q@b.com", "password": "secret123", "accept_terms": True},
-            headers={"Accept-Language": "en-US,en;q=0.9"},
         )
     assert r.status_code == 201
     assert [j.task for j in await jobs()] == ["email.verification"]
     assert sent == []
     await drain(["emails"])
-    assert sent == [("q@b.com", "en")]
+    assert sent == [("q@b.com", "ru")]

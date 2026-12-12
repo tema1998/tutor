@@ -20,7 +20,7 @@ export function PlanCards({ plans, current, action }: { plans: Plan[]; current?:
       {plans.map((p) => {
         const info = b.plans[p.id] ?? { tagline: "", features: [] };
         return (
-          <article key={p.id} className={`glass plan-card${current === p.id ? " current" : ""}${p.id === "pro" ? " featured" : ""}`}>
+          <article key={p.id} className={`glass plan-card${current === p.id ? " current" : ""}${p.id === "standard" ? " featured" : ""}`}>
             <div className="plan-head"><h3>{p.name}</h3>{current === p.id && <span className="badge accent">{b.currentBadge}</span>}</div>
             <p className="muted">{info.tagline}</p>
             <div className="plan-price"><b>{p.price ? money(p.price, p.currency) : b.free}</b>{p.price > 0 && <span className="muted">{b.perMonth}</span>}</div>

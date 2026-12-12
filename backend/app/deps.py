@@ -20,6 +20,16 @@ async def current_user(request: Request, db: AsyncSession = Depends(get_db)) -> 
     return user
 
 
+async def own_student(db: AsyncSession, user: User, student_id: uuid.UUID | None) -> User:
+    """The user themself, or — for a parent — one of their linked children."""
+    if student_id is None or student_id == user.id:
+        return user
+    child = await db.get(User, student_id)
+    if not child or child.parent_id != user.id or not child.is_active:
+        raise HTTPException(404, t("student_not_found"))
+    return child
+
+
 async def require_admin(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(403, t("forbidden"))

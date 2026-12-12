@@ -27,7 +27,7 @@ async def client():
 
 def _pay(user: User, paid: int, end: int) -> Payment:
     t = now()
-    return Payment(user_id=user.id, provider="fake", plan="pro", kind="subscription", amount=1900, currency="BYN",
+    return Payment(user_id=user.id, provider="fake", plan="standard", kind="subscription", amount=1990, currency="BYN",
                    status="succeeded", paid_at=t + timedelta(days=paid), period_end=t + timedelta(days=end))
 
 
@@ -39,9 +39,9 @@ async def test_metrics(client):
         s.add_all([admin, a, b, c, dd])
         await s.flush()
         s.add_all([
-            Subscription(user_id=a.id, plan="pro", current_period_end=t + timedelta(days=25)),
-            Subscription(user_id=c.id, plan="pro", status="canceled", current_period_end=t - timedelta(days=10)),
-            Subscription(user_id=dd.id, plan="pro", current_period_end=t + timedelta(days=25)),
+            Subscription(user_id=a.id, plan="standard", current_period_end=t + timedelta(days=25)),
+            Subscription(user_id=c.id, plan="standard", status="canceled", current_period_end=t - timedelta(days=10)),
+            Subscription(user_id=dd.id, plan="standard", current_period_end=t + timedelta(days=25)),
             _pay(a, -5, 25),             # new customer
             _pay(c, -40, -10),           # was paying 30 days ago, gone now -> churned
             _pay(dd, -35, -5), _pay(dd, -5, 25),  # retained
@@ -57,12 +57,12 @@ async def test_metrics(client):
     assert r.status_code == 200
     m = r.json()
     assert (m["dau"], m["wau"], m["mau"]) == (2, 2, 3)  # admin + a today (requests above), b within 30 days
-    assert (m["users"], m["paying"], m["mrr"], m["arr"], m["arpu"]) == (5, 2, 3800, 45600, 1900)
-    assert m["revenue"] == 3800
+    assert (m["users"], m["paying"], m["mrr"], m["arr"], m["arpu"]) == (5, 2, 3980, 47760, 1990)
+    assert m["revenue"] == 3980
     assert (m["churned"], m["new_paying"], m["churn_rate"], m["mrr_churn_rate"]) == (1, 1, 0.5, 0.5)
-    assert m["plans"] == [{"plan": "pro", "count": 2, "mrr": 3800}]
+    assert m["plans"] == [{"plan": "standard", "count": 2, "mrr": 3980}]
     assert len(m["series"]) == 30
-    assert m["series"][-1] == {"date": d.isoformat(), "dau": 2, "paying": 2, "mrr": 3800}
+    assert m["series"][-1] == {"date": d.isoformat(), "dau": 2, "paying": 2, "mrr": 3980}
     assert m["series"][0]["paying"] == 2  # c and d were paying 29 days ago
 
     assert (await client.get("/api/admin/metrics", headers=h)).json()["dau"] == 2  # no duplicate activity rows

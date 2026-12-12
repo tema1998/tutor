@@ -54,7 +54,7 @@ async def changelog_email(user_id: str, entry_id: str) -> None:
         user = await db.get(User, uuid.UUID(user_id))
         entry = await db.get(ChangelogEntry, uuid.UUID(entry_id))
         prefs = await db.get(NotificationPrefs, uuid.UUID(user_id))
-    if not user or not entry or not user.is_active or not (prefs and prefs.product_email):
+    if not user or not user.email or not entry or not user.is_active or not (prefs and prefs.product_email):
         return
     s = get_settings()
     base = s.public_url.rstrip("/")

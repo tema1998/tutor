@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Bell, CornerDownLeft, CreditCard, HelpCircle, LayoutDashboard, LogOut, MessageSquarePlus, Moon, Newspaper, Search,
-  Settings, Shield, Sun, User, X,
+  BarChart3, Bell, BookOpen, CornerDownLeft, CreditCard, HelpCircle, LayoutDashboard, LogOut, MessageSquarePlus, Moon, Newspaper, Search,
+  Settings, Shield, Sun, User, Users, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import { useSubjects } from "../learn";
 import { useI18n } from "../i18n";
 import { marked, useInbox } from "../inbox";
 import { flipTheme } from "./bits";
@@ -38,6 +39,7 @@ export default function CommandCenter() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const chord = useRef(0);
+  const subjects = useSubjects();
 
   const close = () => setPaletteOpen(false);
   const go = (to: string) => { close(); nav(to); };
@@ -46,6 +48,11 @@ export default function CommandCenter() {
   const actions = useMemo<Action[]>(() => {
     const a: Action[] = [
       { id: "dashboard", label: p.goDashboard, hint: "G D", icon: LayoutDashboard, run: () => go("/app") },
+      ...(user?.role === "student" ? [
+        { id: "stats", label: p.goStats, hint: "", icon: BarChart3, run: () => go("/app/stats") },
+        ...(subjects ?? []).map((s) => ({ id: `subject-${s.id}`, label: p.goSubject(s.name), hint: "", icon: BookOpen, run: () => go(`/app/subjects/${s.id}`) })),
+      ] : []),
+      { id: "family", label: p.goFamily, hint: "", icon: Users, run: () => go("/app/family") },
       { id: "notifications", label: p.openNotifications, hint: "N", icon: Bell, count: unread, run: () => { close(); window.dispatchEvent(new Event("nova:open-bell")); } },
       { id: "changelog", label: p.goChangelog, hint: "C", icon: Newspaper, count: changelog, run: () => go("/app/changelog") },
       { id: "billing", label: p.goBilling, hint: "G B", icon: CreditCard, run: () => go("/app/billing") },
@@ -61,7 +68,7 @@ export default function CommandCenter() {
     );
     return a;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, unread, changelog, user?.is_admin, t.common.logout]);
+  }, [p, unread, changelog, user?.is_admin, user?.role, subjects, t.common.logout]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();

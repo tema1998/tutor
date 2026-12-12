@@ -31,12 +31,17 @@ class Plan:
         return self.limits.get(key, 0)
 
 
-FREE = Plan("free", "Free", limits={"projects": 3})
+UNLIMITED = 1_000_000
+
+# daily_tasks: trainer answers per day; weekly_exams: mock CT runs per 7 days; daily_ai: AI explanations per day
+FREE = Plan("free", "Старт", limits={"daily_tasks": 20, "weekly_exams": 1, "daily_ai": 3})
 
 PLANS: dict[str, Plan] = {p.id: p for p in (
     FREE,
-    Plan("pro", "Pro", 1900, frozenset({"export", "priority_support"}), {"projects": 50}),
-    Plan("business", "Business", 4900, frozenset({"export", "priority_support", "api"}), {"projects": 1000}),
+    Plan("standard", "Стандарт", 1990, frozenset({"unlimited"}),
+         {"daily_tasks": UNLIMITED, "weekly_exams": UNLIMITED, "daily_ai": 15}),
+    Plan("premium", "Премиум", 3490, frozenset({"unlimited", "ai_plus"}),
+         {"daily_tasks": UNLIMITED, "weekly_exams": UNLIMITED, "daily_ai": 200}),
 )}
 
 

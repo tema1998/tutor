@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..i18n import get_lang, t
+from ..i18n import t
 from ..models import RefreshToken, User, now
 from ..notifications import notify
 from ..ratelimit import client_ip, rate_limit
@@ -75,11 +75,11 @@ async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
         if user.email_verified or not user.password_hash:
             raise HTTPException(409, t("email_taken"))
         user.password_hash = hash_password(data.password)
-        user.locale = get_lang()
+        user.role = data.role
     else:
         user = User(
-            email=email, password_hash=hash_password(data.password), full_name="",
-            consent_version=s.terms_version, locale=get_lang(),
+            email=email, password_hash=hash_password(data.password), full_name="", role=data.role,
+            consent_version=s.terms_version,
         )
         db.add(user)
         await db.flush()
@@ -161,7 +161,8 @@ async def reset_password(data: ResetIn, request: Request, db: AsyncSession = Dep
 @router.post("/login", response_model=TokenOut, dependencies=[Depends(rate_limit(10))])
 async def login(data: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     s = get_settings()
-    user = await db.scalar(select(User).where(User.email == data.email.lower()))
+    ident = data.email.strip().lower()
+    user = await db.scalar(select(User).where(User.email == ident if "@" in ident else User.username == ident))
     ok = verify_password(data.password, user.password_hash if user else DUMMY_HASH)
     if user and (lock := _aware(user.locked_until)) and lock > now():
         log.warning("login_locked user=%s ip=%s", user.id, client_ip(request))
@@ -204,8 +205,7 @@ async def google(data: GoogleIn, request: Request, response: Response, db: Async
             raise HTTPException(400, "consent_required")
         user = User(
             email=email, google_sub=info["sub"], full_name=info.get("name", ""),
-            avatar_url=info.get("picture"), email_verified=True, consent_version=s.terms_version,
-            locale=get_lang(),
+            avatar_url=info.get("picture"), email_verified=True, consent_version=s.terms_version, role=data.role,
         )
         user.is_admin = _is_admin(user)
         db.add(user)

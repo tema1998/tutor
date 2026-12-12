@@ -79,27 +79,37 @@ def notify_url(p: Payment) -> str:
     return f"{get_settings().public_url.rstrip('/')}/api/billing/webhook/{p.provider}"
 
 
-def description(plan: Plan, lang: str) -> str:
-    return t("billing_description", lang, app=get_settings().app_name, plan=plan.name)
+def description(plan: Plan) -> str:
+    return t("billing_description", app=get_settings().app_name, plan=plan.name)
 
 
-async def start_checkout(db: AsyncSession, user: User, plan: Plan, auto_renew: bool) -> tuple[Payment, str]:
+async def contact_email(db: AsyncSession, user: User, payer_id: uuid.UUID | None = None) -> str:
+    """Where billing emails go: the payer (a parent) if known, else the student, else the student's parent."""
+    for uid in (payer_id, None, user.parent_id):
+        u = user if uid is None else await db.get(User, uid)
+        if u and u.email:
+            return u.email
+    return ""
+
+
+async def start_checkout(db: AsyncSession, payer: User, student: User, plan: Plan, auto_renew: bool) -> tuple[Payment, str]:
+    """`payer` pays (and owns the saved card), `student` gets the plan; they are the same person or parent and child."""
     provider = get_provider()
     if not provider:
         raise HTTPException(503, t("billing_disabled"))
-    sub = await get_subscription(db, user.id)
+    sub = await get_subscription(db, student.id)
     if sub and sub.auto_renew and effective_plan(sub).id == plan.id:
         raise HTTPException(409, t("already_subscribed"))
     p = Payment(
-        user_id=user.id, provider=provider.name, plan=plan.id, kind="subscription" if auto_renew else "one_time",
-        amount=plan.price, currency=plan.currency,
+        user_id=student.id, payer_id=payer.id, provider=provider.name, plan=plan.id,
+        kind="subscription" if auto_renew else "one_time", amount=plan.price, currency=plan.currency,
     )
     db.add(p)
     await db.commit()
     try:
         return p, await provider.checkout(
-            p, email=user.email, lang=user.locale, save_card=auto_renew, return_url=return_url(p),
-            notify_url=notify_url(p), description=description(plan, user.locale),
+            p, email=await contact_email(db, payer), lang="ru", save_card=auto_renew, return_url=return_url(p),
+            notify_url=notify_url(p), description=description(plan),
         )
     except Exception:
         log.exception("checkout failed payment=%s", p.id)
@@ -145,6 +155,7 @@ async def apply_tx(db: AsyncSession, tx: Tx) -> Payment | None:
         start = aware(sub.current_period_end) if continuing else t0
         if p.kind == "subscription" and tx.card_token:
             sub.card_token, sub.card_last4, sub.card_brand, sub.auto_renew = tx.card_token, tx.card_last4, tx.card_brand, True
+            sub.payer_id = p.payer_id if p.payer_id != p.user_id else None
         elif p.kind == "subscription":
             log.warning("payment=%s: provider returned no card token, auto-renewal is off", p.id)
         elif p.kind == "one_time" and not continuing:
@@ -203,8 +214,8 @@ async def renew(sub_id: uuid.UUID) -> None:
         key = renewal_key(sub)
         p = await db.scalar(select(Payment).where(Payment.idempotency_key == key))
         if p is None:
-            p = Payment(user_id=user.id, provider=sub.provider, plan=plan.id, kind="renewal", amount=plan.price,
-                        currency=plan.currency, idempotency_key=key)
+            p = Payment(user_id=user.id, payer_id=sub.payer_id or user.id, provider=sub.provider, plan=plan.id,
+                        kind="renewal", amount=plan.price, currency=plan.currency, idempotency_key=key)
             db.add(p)
             await db.commit()
         if p.status != "pending":
@@ -214,8 +225,8 @@ async def renew(sub_id: uuid.UUID) -> None:
             raise RuntimeError(f"payment provider {p.provider!r} is not available")
         tx = await provider.fetch(p)  # a previous attempt may have charged already
         if tx is None:
-            tx = await provider.charge(p, token=sub.card_token, email=user.email, notify_url=notify_url(p),
-                                       description=description(plan, user.locale))
+            tx = await provider.charge(p, token=sub.card_token, email=await contact_email(db, user, sub.payer_id),
+                                       notify_url=notify_url(p), description=description(plan))
         tx.payment_id = tx.payment_id or str(p.id)
         await apply_tx(db, tx)
         if tx.status == "pending":

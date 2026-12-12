@@ -10,16 +10,24 @@ import AuthPage from "./pages/AuthPage";
 import Billing from "./pages/Billing";
 import Changelog from "./pages/Changelog";
 import Dashboard from "./pages/Dashboard";
+import Exam from "./pages/Exam";
+import Family from "./pages/Family";
+import FamilyLink, { PENDING_INVITE } from "./pages/FamilyLink";
 import Landing from "./pages/Landing";
 import Legal from "./pages/Legal";
 import { ForgotPassword, ResetPassword } from "./pages/PasswordReset";
 import Settings from "./pages/Settings";
+import StatsPage from "./pages/StatsPage";
+import SubjectPage from "./pages/SubjectPage";
+import Trainer from "./pages/Trainer";
 import VerifyEmail from "./pages/VerifyEmail";
 
 function Protected() {
   const { user, loading } = useAuth();
   if (loading) return <div className="splash"><div className="spinner" /></div>;
-  return user ? <Shell><Outlet /></Shell> : <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role === "parent" && sessionStorage.getItem(PENDING_INVITE)) return <Navigate to="/family/link" replace />;
+  return <Shell><Outlet /></Shell>;
 }
 
 function GuestOnly() {
@@ -28,14 +36,20 @@ function GuestOnly() {
   return user ? <Navigate to="/app" replace /> : <Outlet />;
 }
 
+const TITLES: [RegExp, keyof ReturnType<typeof useI18n>["t"]["titles"]][] = [
+  [/^\/$/, "home"], [/^\/login/, "login"], [/^\/register/, "register"], [/^\/(forgot|reset)-password/, "reset"],
+  [/^\/app\/settings/, "settings"], [/^\/app\/billing/, "billing"], [/^\/app\/changelog/, "changelog"], [/^\/app\/admin/, "admin"],
+  [/^\/app\/subjects/, "subject"], [/^\/app\/train/, "train"], [/^\/app\/exams/, "exam"], [/^\/app\/stats/, "stats"],
+  [/^\/(app\/)?family/, "family"], [/^\/app/, "app"], [/^\/legal/, "legal"],
+];
+
 export default function App() {
   const loc = useLocation();
   const { t } = useI18n();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [loc.pathname]);
   useEffect(() => {
-    const p = loc.pathname, n = t.titles;
-    const title = p === "/" ? n.home : p === "/login" ? n.login : p === "/register" ? n.register : p === "/forgot-password" || p === "/reset-password" ? n.reset : p === "/app/settings" ? n.settings : p === "/app/billing" ? n.billing : p === "/app/changelog" ? n.changelog : p === "/app/admin" ? n.admin : p === "/app" ? n.app : p.startsWith("/legal") ? n.legal : n.verify;
-    document.title = `${title} — Nova`;
+    const key = TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? "verify";
+    document.title = `${t.titles[key]} — Skillio`;
   }, [loc.pathname, t]);
   return (
     <>
@@ -50,6 +64,7 @@ export default function App() {
             <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/confirm-email" element={<VerifyEmail change />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/family/link" element={<FamilyLink />} />
             <Route element={<GuestOnly />}>
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/login" element={<AuthPage mode="login" />} />
@@ -57,6 +72,11 @@ export default function App() {
             </Route>
             <Route path="/app" element={<Protected />}>
               <Route index element={<Dashboard />} />
+              <Route path="subjects/:id" element={<SubjectPage />} />
+              <Route path="train/:subject" element={<Trainer />} />
+              <Route path="exams/:id" element={<Exam />} />
+              <Route path="stats" element={<StatsPage />} />
+              <Route path="family" element={<Family />} />
               <Route path="settings" element={<Settings />} />
               <Route path="billing" element={<Billing />} />
               <Route path="changelog" element={<Changelog />} />

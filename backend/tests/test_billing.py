@@ -48,7 +48,7 @@ async def login(client, email="u@b.com", admin=False):
     return uid, {"Authorization": "Bearer " + r.json()["access_token"]}
 
 
-async def pay(client, h, plan="pro", auto_renew=True, result="ok"):
+async def pay(client, h, plan="standard", auto_renew=True, result="ok"):
     r = await client.post("/api/billing/checkout", json={"plan": plan, "auto_renew": auto_renew}, headers=h)
     assert r.status_code == 200, r.text
     url = httpx.URL(r.json()["url"])
@@ -67,7 +67,7 @@ async def sub_of(uid) -> Subscription:
 
 async def test_free_by_default_and_plans(client):
     plans = (await client.get("/api/billing/plans")).json()
-    assert [p["id"] for p in plans] == ["free", "pro", "business"] and plans[1]["currency"] == "BYN"
+    assert [p["id"] for p in plans] == ["free", "standard", "premium"] and plans[1]["currency"] == "BYN"
     assert (await client.get("/api/billing")).status_code == 401
     _, h = await login(client)
     b = (await client.get("/api/billing", headers=h)).json()
@@ -80,14 +80,14 @@ async def test_subscribe_with_auto_renew(client):
     uid, h = await login(client)
     pid = await pay(client, h)
     p = (await client.get(f"/api/billing/payments/{pid}", headers=h)).json()
-    assert p["status"] == "succeeded" and p["kind"] == "subscription" and p["amount"] == 1900
+    assert p["status"] == "succeeded" and p["kind"] == "subscription" and p["amount"] == 1990
     b = (await client.get("/api/billing", headers=h)).json()
-    assert b["plan"]["id"] == "pro"
+    assert b["plan"]["id"] == "standard"
     sub = b["subscription"]
     assert sub["auto_renew"] and sub["has_card"] and sub["card_last4"] == "4242" and sub["status"] == "active"
     async with SessionLocal() as s:
         assert await s.scalar(select(Job).where(Job.task == "email.payment_succeeded"))
-    assert (await client.post("/api/billing/checkout", json={"plan": "pro"}, headers=h)).status_code == 409
+    assert (await client.post("/api/billing/checkout", json={"plan": "standard"}, headers=h)).status_code == 409
     # another user cannot see the payment
     _, h2 = await login(client, "x@b.com")
     assert (await client.get(f"/api/billing/payments/{pid}", headers=h2)).status_code == 404
@@ -105,7 +105,7 @@ async def test_one_time_months_stack_and_apply_is_idempotent(client):
     pid = await pay(client, h, auto_renew=False)
     first = service.aware((await sub_of(uid)).current_period_end)
     async with SessionLocal() as s:  # duplicate webhook / poll
-        await service.apply_tx(s, Tx(payment_id=pid, status="succeeded", amount=1900, currency="BYN"))
+        await service.apply_tx(s, Tx(payment_id=pid, status="succeeded", amount=1990, currency="BYN"))
     assert service.aware((await sub_of(uid)).current_period_end) == first
     await pay(client, h, auto_renew=False)
     sub = await sub_of(uid)
@@ -115,7 +115,7 @@ async def test_one_time_months_stack_and_apply_is_idempotent(client):
 
 async def test_amount_mismatch_is_rejected(client):
     uid, h = await login(client)
-    r = await client.post("/api/billing/checkout", json={"plan": "pro"}, headers=h)
+    r = await client.post("/api/billing/checkout", json={"plan": "standard"}, headers=h)
     async with SessionLocal() as s:
         p = await service.apply_tx(s, Tx(payment_id=r.json()["payment_id"], status="succeeded", amount=1, currency="BYN"))
         assert p.status == "failed" and p.message == "amount_mismatch"
@@ -124,10 +124,10 @@ async def test_amount_mismatch_is_rejected(client):
 
 async def test_switching_plan_with_one_time_disables_auto_renew(client):
     uid, h = await login(client)
-    await pay(client, h, plan="pro")
-    await pay(client, h, plan="business", auto_renew=False)
+    await pay(client, h, plan="standard")
+    await pay(client, h, plan="premium", auto_renew=False)
     sub = await sub_of(uid)
-    assert sub.plan == "business" and not sub.auto_renew
+    assert sub.plan == "premium" and not sub.auto_renew
 
 
 async def test_cancel_resume_delete_card(client):
@@ -135,10 +135,10 @@ async def test_cancel_resume_delete_card(client):
     assert (await client.post("/api/billing/resume", headers=h)).status_code == 400
     await pay(client, h)
     r = (await client.post("/api/billing/cancel", headers=h)).json()
-    assert not r["subscription"]["auto_renew"] and r["plan"]["id"] == "pro"
+    assert not r["subscription"]["auto_renew"] and r["plan"]["id"] == "standard"
     assert (await client.post("/api/billing/resume", headers=h)).json()["subscription"]["auto_renew"]
     r = (await client.delete("/api/billing/card", headers=h)).json()
-    assert not r["subscription"]["has_card"] and not r["subscription"]["auto_renew"] and r["plan"]["id"] == "pro"
+    assert not r["subscription"]["has_card"] and not r["subscription"]["auto_renew"] and r["plan"]["id"] == "standard"
 
 
 async def _make_due(uid, token=None):
@@ -163,7 +163,7 @@ async def test_renewal_success(client):
     assert service.aware(sub.current_period_end) == service.add_months(end) and sub.status == "active"
     async with SessionLocal() as s:
         renewals = (await s.scalars(select(Payment).where(Payment.kind == "renewal"))).all()
-    assert [(p.status, p.amount) for p in renewals] == [("succeeded", 1900)]
+    assert [(p.status, p.amount) for p in renewals] == [("succeeded", 1990)]
 
 
 async def test_renewal_failures_then_downgrade(client):
@@ -190,8 +190,8 @@ async def test_renewal_failures_then_downgrade(client):
 
 
 async def test_past_due_keeps_access_during_grace():
-    sub = Subscription(plan="pro", status="past_due", current_period_end=now() - timedelta(days=2))
-    assert service.effective_plan(sub).id == "pro"
+    sub = Subscription(plan="standard", status="past_due", current_period_end=now() - timedelta(days=2))
+    assert service.effective_plan(sub).id == "standard"
     sub.current_period_end = now() - service.GRACE - timedelta(minutes=1)
     assert service.effective_plan(sub).id == "free"
     sub.status, sub.current_period_end = "active", now() - timedelta(seconds=1)
@@ -201,13 +201,13 @@ async def test_past_due_keeps_access_during_grace():
 async def test_feature_gate_and_limits(client):
     mini = FastAPI()
 
-    @mini.get("/api/needs-api", dependencies=[Depends(require_feature("api"))])
+    @mini.get("/api/needs-api", dependencies=[Depends(require_feature("ai_plus"))])
     async def needs_api():
         return {"ok": True}
 
     @mini.post("/api/projects")
     async def projects(used: int, user: User = Depends(current_user), db=Depends(get_db)):
-        ensure_limit(await current_plan(db, user), "projects", used)
+        ensure_limit(await current_plan(db, user), "daily_ai", used)
         return {"ok": True}
 
     uid, h = await login(client)
@@ -215,7 +215,7 @@ async def test_feature_gate_and_limits(client):
         assert (await m.get("/api/needs-api", headers=h)).status_code == 402
         assert (await m.post("/api/projects?used=2", headers=h)).status_code == 200
         assert (await m.post("/api/projects?used=3", headers=h)).status_code == 402
-        await pay(client, h, plan="business")
+        await pay(client, h, plan="premium")
         assert (await m.get("/api/needs-api", headers=h)).status_code == 200
         assert (await m.post("/api/projects?used=3", headers=h)).status_code == 200
 
@@ -225,9 +225,9 @@ async def test_export_delete_and_admin_stats(client):
     _, admin_h = await login(client, "admin@b.com", admin=True)
     await pay(client, h)
     st = (await client.get("/api/admin/stats", headers=admin_h)).json()
-    assert st["paying"] == 1 and st["revenue_30d"] == 1900 and st["currency"] == "BYN"
+    assert st["paying"] == 1 and st["revenue_30d"] == 1990 and st["currency"] == "BYN"
     data = (await client.get("/api/me/export", headers=h)).json()
-    assert data["subscription"]["plan"] == "pro" and len(data["payments"]) == 1
+    assert data["subscription"]["plan"] == "standard" and len(data["payments"]) == 1
     assert (await client.request("DELETE", "/api/me", json={"password": "secret123"}, headers=h)).status_code == 204
     assert await sub_of(uid) is None
     async with SessionLocal() as s:
@@ -259,18 +259,18 @@ def bepaid(monkeypatch):
 async def test_bepaid_checkout_and_webhook(client, bepaid):
     calls, state = bepaid
     uid, h = await login(client)
-    r = await client.post("/api/billing/checkout", json={"plan": "pro", "auto_renew": True}, headers=h)
+    r = await client.post("/api/billing/checkout", json={"plan": "standard", "auto_renew": True}, headers=h)
     assert r.json()["url"].startswith("https://checkout.bepaid.by/")
     pid = r.json()["payment_id"]
     body = json.loads(calls[0].content)["checkout"]
     assert body["order"] == {
-        "amount": 1900, "currency": "BYN", "description": "Nova SaaS: тариф Pro, 1 месяц", "tracking_id": pid,
+        "amount": 1990, "currency": "BYN", "description": "Skillio: тариф «Стандарт», 1 месяц", "tracking_id": pid,
         "additional_data": {"contract": ["recurring", "card_on_file"]},
     }
     assert body["settings"]["notification_url"].endswith("/api/billing/webhook/bepaid")
     assert calls[0].headers["authorization"] == "Basic " + base64.b64encode(b"361:sekret").decode()
 
-    forged = {"transaction": {"uid": "u1", "status": "successful", "tracking_id": pid, "amount": 1900, "currency": "BYN"}}
+    forged = {"transaction": {"uid": "u1", "status": "successful", "tracking_id": pid, "amount": 1990, "currency": "BYN"}}
     assert (await client.post("/api/billing/webhook/bepaid", json=forged)).status_code == 401
     assert (await client.post("/api/billing/webhook/fake", json=forged)).status_code == 404
 
@@ -287,4 +287,4 @@ async def test_bepaid_checkout_and_webhook(client, bepaid):
     forged["transaction"]["uid"] = "u2"
     assert (await client.post("/api/billing/webhook/bepaid", json=forged, headers=auth)).status_code == 200
     sub = await sub_of(uid)
-    assert sub.plan == "pro" and sub.auto_renew and sub.card_token == "card-tok" and sub.card_last4 == "1111"
+    assert sub.plan == "standard" and sub.auto_renew and sub.card_token == "card-tok" and sub.card_last4 == "1111"

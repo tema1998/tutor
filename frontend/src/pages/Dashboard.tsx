@@ -1,57 +1,100 @@
 import { motion } from "framer-motion";
-import { ArrowUpRight, Check, Fingerprint, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Atom, BookOpenText, Calculator, Flame, Gauge, Target, Users, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { api } from "../api";
 import { useAuth } from "../auth";
-import { Orbit } from "../components/bits";
-import { nl, useI18n } from "../i18n";
-import { useInbox, wasUsed } from "../inbox";
+import { QuoteCard } from "../components/Quote";
+import { useI18n } from "../i18n";
+import { pct, useSubjects, type Limits, type Stats } from "../learn";
+
+export const SUBJECT_ICONS: Record<string, LucideIcon> = { math: Calculator, russian: BookOpenText, physics: Atom };
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const { t, locale } = useI18n();
-  const { setPaletteOpen } = useInbox();
+  const { t } = useI18n();
   const d = t.dashboard;
-  const name = user!.full_name.trim().split(/\s+/)[0];
-  const [used, setUsed] = useState(0);
+  const subjects = useSubjects();
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [limits, setLimits] = useState<Limits | null>(null);
   useEffect(() => {
-    const on = () => setUsed((n) => n + 1);
-    window.addEventListener("nova:used", on);
-    return () => window.removeEventListener("nova:used", on);
-  }, []);
-  const steps: { title: string; text: string; done: boolean; link?: string; action?: string; palette?: boolean }[] = [
-    { title: d.verifyTitle, text: user!.email_verified ? d.verifyDone : d.verifyTodo, done: user!.email_verified },
-    { title: d.nameTitle, text: d.nameText, done: Boolean(user!.full_name.trim()), link: "/app/settings", action: d.nameAction },
-    { title: d.loginTitle, text: user!.has_password ? d.loginPassword : d.loginGoogle, done: user!.has_password, link: "/app/settings", action: d.loginAction },
-    { title: d.paletteTitle, text: used || wasUsed("palette") ? d.paletteDone : d.paletteText, done: Boolean(used || wasUsed("palette")), palette: true, action: d.paletteAction },
+    if (user!.role !== "student") return;
+    api<Stats>("/stats").then(setStats).catch(() => {});
+    api<Limits>("/me/limits").then(setLimits).catch(() => {});
+  }, [user]);
+  if (user!.role === "parent") return <Navigate to="/app/family" replace />;
+
+  const name = user!.full_name.trim().split(/\s+/)[0];
+  const bySubject = Object.fromEntries((stats?.subjects ?? []).map((s) => [s.id, s]));
+  const forecasts = (stats?.subjects ?? []).map((s) => s.forecast).filter((f): f is number => f != null);
+  const weak = (stats?.subjects ?? []).flatMap((s) => s.topics.filter((tp) => tp.status === "weak").map((tp) => ({ ...tp, subject: s })))
+    .sort((a, b) => (a.accuracy ?? 0) - (b.accuracy ?? 0)).slice(0, 4);
+  const q = limits?.daily_tasks;
+  const cards: [string, string | number, LucideIcon][] = [
+    [d.streak, stats?.streak ?? "—", Flame], [d.today, stats?.today ?? "—", Zap],
+    [d.accuracy, pct(stats?.accuracy), Target], [d.forecast, forecasts.length ? Math.max(...forecasts) : "—", Gauge],
   ];
-  const completed = steps.filter(step => step.done).length;
+
   return (
     <>
       <motion.div className="page-head dashboard-head" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <div><span className="eyebrow">{d.eyebrow}</span><h1>{name ? d.hello(name) : d.helloAnon}</h1><p className="muted">{d.lead}</p></div>
-        <Link className="btn" to="/app/settings"><Settings2 size={15} /> {d.customize}</Link>
       </motion.div>
-      <div className="dashboard-grid">
-        <motion.section className="welcome-panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-          <span className="eyebrow">{d.welcomeEyebrow}</span><h2>{nl(d.welcomeTitle)}<span className="orange-dot">.</span></h2><p>{d.welcomeText}</p><Orbit />
-        </motion.section>
-        <section className="account-panel glass" aria-labelledby="account-title">
-          <div className="panel-top"><h2 id="account-title">{d.account}</h2><Fingerprint size={21} /></div>
-          <dl className="account-facts">
-            <div><dt>{t.common.email}</dt><dd className={user!.email_verified ? "status-label" : ""}>{user!.email_verified && <Check size={12} />}{user!.email_verified ? d.emailVerified : d.emailPending}</dd></div>
-            <div><dt>{d.signIn}</dt><dd>{[user!.has_password && t.common.password, user!.has_google && "Google"].filter(Boolean).join(" + ") || "Email"}</dd></div>
-            <div><dt>{d.since}</dt><dd>{new Date(user!.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}</dd></div>
-          </dl>
-        </section>
+
+      <div className="learn-stats">
+        {cards.map(([label, value, Icon], i) => (
+          <motion.div className="glass stat" key={label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+            <span className="panel-label mono row"><Icon size={13} /> {label.toUpperCase()}</span><b>{value}</b>
+          </motion.div>
+        ))}
       </div>
-      <section className="onboarding glass" aria-labelledby="onboarding-title">
-        <div className="panel-top"><h2 id="onboarding-title">{d.onboarding}</h2><span className="progress-count">{completed} / {steps.length}</span></div>
-        <div className="progress-track" role="progressbar" aria-label={d.progressLabel} aria-valuenow={completed} aria-valuemin={0} aria-valuemax={steps.length}>{steps.map((step, i) => <span className={step.done ? "complete" : ""} key={i} />)}</div>
-        {steps.map((step, i) => <div className="checklist-item" key={i}><span className={`step-icon ${step.done ? "done" : ""}`}>{step.done ? <Check size={15} aria-label={d.done} /> : `0${i + 1}`}</span><div><h3>{step.title}</h3><p>{step.text}</p></div>{step.link ? <Link className="text-link" to={step.link}>{step.done ? d.change : step.action}<ArrowUpRight size={14} /></Link>
-          : step.palette ? <button className="text-link" onClick={() => setPaletteOpen(true)}>{step.action}<ArrowUpRight size={14} /></button> : null}</div>)}
-      </section>
-      <div className="dashboard-bottom"><ShieldCheck size={15} /><span>{d.bottom}</span><Link to="/legal/privacy">{d.privacyLink} <span aria-hidden="true">↗</span></Link></div>
+
+      {q && q.limit != null && (
+        <div className="glass limit-bar">
+          <span>{d.freeLeft(q.left ?? 0, q.limit)}</span>
+          <div className="progress-line"><span style={{ width: `${Math.min(100, (q.used / q.limit) * 100)}%` }} /></div>
+          <div className="row">
+            {!user!.parent_id && <Link className="btn sm ghost" to="/app/family"><Users size={14} /> {d.askParent}</Link>}
+            <Link className="btn sm primary" to="/app/billing">{d.upgrade} <ArrowUpRight size={14} /></Link>
+          </div>
+        </div>
+      )}
+
+      <div className="dash-cols">
+        <section>
+          <h2 className="section-title">{d.subjects}</h2>
+          <div className="subject-grid">
+            {(subjects ?? []).map((s, i) => {
+              const Icon = SUBJECT_ICONS[s.id] ?? BookOpenText;
+              const st = bySubject[s.id];
+              return (
+                <motion.article key={s.id} className="glass subject-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.05 }}>
+                  <div className="subject-top"><span className="subject-icon"><Icon size={22} /></span>{st?.forecast != null && <span className="badge accent">{d.forecast} {st.forecast}</span>}</div>
+                  <h3>{s.name}</h3>
+                  <p className="muted">{s.tasks ? `${d.tasks(s.tasks)} · ${d.exams(s.exams)}` : d.noTasks}</p>
+                  <div className="progress-line"><span style={{ width: pct(st?.accuracy ?? 0) }} /></div>
+                  <small className="muted">{d.accuracy}: {pct(st?.accuracy)}</small>
+                  <div className="row subject-actions">
+                    <Link className="btn sm primary" to={`/app/train/${s.id}`}>{d.train}</Link>
+                    <Link className="btn sm ghost" to={`/app/subjects/${s.id}`}>{d.open} <ArrowUpRight size={14} /></Link>
+                  </div>
+                </motion.article>
+              );
+            })}
+          </div>
+        </section>
+        <aside className="dash-side">
+          <QuoteCard />
+          <section className="glass panel">
+            <span className="panel-label mono">{d.weak.toUpperCase()}</span>
+            {weak.length ? weak.map((w) => (
+              <Link key={w.id} className="weak-row" to={`/app/train/${w.subject.id}?topic=${w.id}`}>
+                <span><b>{w.title}</b><small className="muted">{w.subject.name}</small></span><span className="badge bad">{pct(w.accuracy)}</span>
+              </Link>
+            )) : <p className="muted">{d.weakEmpty}</p>}
+          </section>
+        </aside>
+      </div>
     </>
   );
 }

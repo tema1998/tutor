@@ -1,13 +1,33 @@
-# Nova — SaaS starter
+# Skillio — подготовка к ЦТ
 
-FastAPI + PostgreSQL + React (Vite, TypeScript, Framer Motion). Mobile-first SPA, email/password and Google sign-in, Docker, CI/CD on push.
+SaaS for Belarusian school students preparing for the centralized testing (ЦТ/ЦЭ): math, Russian, physics.
+Freemium: a student tries it for free, a parent pays for a subscription.
+FastAPI + PostgreSQL + React (Vite, TypeScript, Framer Motion, KaTeX). Built on the Nova SaaS starter (auth, billing, jobs, admin).
+
+## Product
+
+- **Roles** — `users.role` = `student` | `parent`, chosen at sign-up. A parent creates accounts for children (login + password,
+  no email; `users.parent_id`) or links an existing student via an invite link (`POST /api/family/invite` → `/family/link?token=…`).
+  Parents see children's stats and pay for them (`student_id` in billing endpoints; `payments.payer_id`, `subscriptions.payer_id`).
+  Deleting a parent deletes the accounts they created and unlinks the others.
+- **Content** (`backend/app/models.py`): `Subject` → `Topic` → `Task` (part A: `single`/`multiple` choice, `answer` = option indices;
+  part B: `short` answer, `answer` = accepted values, `,`/`.` and `ё`/`е` are equivalent). Text supports LaTeX: `$…, `$…$`.
+  `ExamVariant` = ordered task list + minutes. Managed in Admin → «Контент» (`/api/admin/content/*`), incl. auto-generated variants.
+- **Trainer** (`/api/trainer/next`, `/api/trainer/answer`): unseen tasks first, then ones answered wrong, then the longest-unseen.
+- **Mock exams** (`/api/exams/*`): timer, autosave, auto-grading on finish or deadline; score = share of points on a 100 scale (approximate).
+- **Stats** (`/api/stats`): streak, activity, per-topic accuracy (weak/medium/strong), rough CT forecast. Logic in `backend/app/edu.py`.
+- **AI explanations** (`/api/tasks/{id}/explain`, only after the student answered): `backend/app/ai.py` — provider interface + prompt;
+  `AI_PROVIDER` empty = demo stub in development, disabled in production. Add a provider class and register it in `_PROVIDERS`.
+- **Plans** (`backend/app/billing/plans.py`): free «Старт» (20 trainer answers/day, 1 mock exam/week, 3 AI/day), «Стандарт», «Премиум».
+- Motivational quotes: `frontend/src/quotes.ts`.
 
 ## Local development
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d          # PostgreSQL
+docker compose -p tutor_dev -f docker-compose.dev.yml up -d   # PostgreSQL
 cd backend && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt
-alembic upgrade head && uvicorn app.main:app --reload    # http://localhost:8000/api/docs
+alembic upgrade head && python -m app.seed                # demo tasks and variants (optional)
+uvicorn app.main:app --reload                            # http://localhost:8000/api/docs
 python -m app.worker                                     # background jobs (second terminal, from backend/)
 cd frontend && npm install && npm run dev                # http://localhost:5173 (proxies /api)
 ```
@@ -93,18 +113,11 @@ shop is live (test card 4200 0000 0000 0000). `PUBLIC_URL` must be reachable fro
 bePaid manager to enable recurring (card-on-file, merchant-initiated) payments for the shop and confirm the
 `additional_data.contract` values for your acquirer. Card data never touches your server (hosted page).
 
-## Localization (RU / EN)
+## Language
 
-- **Frontend** — no i18n library: typed dictionaries in `frontend/src/i18n/ru.ts` (source of truth, defines the `Dict` type)
-  and `en.ts` (must match it, so a missing key fails `tsc`). Use `const { t, lang, locale, setLang } = useI18n()`,
-  then `t.settings.title`; `nl()` turns `\n` into `<br />`; format dates with `locale`. Initial language: `localStorage.lang`,
-  else browser language (ru/be/uk/kk → RU, otherwise EN). Switch with the RU/EN button in every header or in Settings.
-  Legal texts live in `pages/Legal.tsx` (Russian version prevails).
-- **Backend** — every request sends `Accept-Language`; `app/i18n.py` stores it in a context var and `t("key")` returns
-  the message (`MESSAGES` catalogue, fallback `DEFAULT_LOCALE`). Add new messages there, never hard-code text in routers.
-- **Emails** use `users.locale`: set at sign-up and kept in sync with the language picked in the UI (`PATCH /api/me {"locale": "en"}`).
-
-To add a language: extend `Lang`, `LANGS` and `dicts` in `i18n/index.tsx` with a new dictionary typed `Dict`; on the backend add it to `LANGS`, to every `MESSAGES` entry in `app/i18n.py` and to the `ProfileIn.locale` literal.
+The product is Russian-only. Frontend texts live in one typed dictionary `frontend/src/i18n/ru.ts`
+(`const { t, locale } = useI18n()`, `plural()` for Russian plurals); API messages in `backend/app/i18n.py` (`t("key")`).
+Never hard-code user-facing text in components or routers.
 
 ## Google sign-in
 

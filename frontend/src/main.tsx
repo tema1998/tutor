@@ -10,6 +10,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import "./styles.css";
 import "./experience.css";
+import "./learn.css";
 
 const saved = localStorage.getItem("theme");
 document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";

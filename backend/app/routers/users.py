@@ -13,7 +13,7 @@ from ..deps import current_user
 from ..i18n import t
 from ..notifications import notify
 from ..ratelimit import rate_limit
-from ..models import Feedback, Payment, RefreshToken, Subscription, User
+from ..models import Attempt, ExamSession, Feedback, Payment, RefreshToken, Subscription, User
 from ..tasks import email as email_tasks
 from ..schemas import DeleteAccountIn, EmailChangeIn, FeedbackIn, PasswordChangeIn, ProfileIn, UserOut, user_out
 from ..security import hash_password, verify_password
@@ -22,9 +22,29 @@ router = APIRouter(prefix="/me", tags=["me"], dependencies=[Depends(rate_limit(1
 
 
 async def detach_billing(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Drop the subscription (and saved card token); payments stay for accounting, without a link to the person."""
+    """Drop the subscription (and saved card token); payments stay for accounting, without a link to the person.
+    Cards this user saved for a child's subscription are forgotten too."""
     await db.execute(delete(Subscription).where(Subscription.user_id == user_id))
+    await db.execute(update(Subscription).where(Subscription.payer_id == user_id).values(
+        payer_id=None, card_token=None, card_last4="", card_brand="", auto_renew=False,
+    ))
     await db.execute(update(Payment).where(Payment.user_id == user_id).values(user_id=None))
+    await db.execute(update(Payment).where(Payment.payer_id == user_id).values(payer_id=None))
+
+
+async def erase_user(db: AsyncSession, user: User) -> None:
+    """Physically delete an account. Accounts a parent created for a child (no own email) go with the parent;
+    children with their own account are just unlinked."""
+    managed = (await db.scalars(select(User).where(User.parent_id == user.id, User.email.is_(None)))).all()
+    await db.execute(update(User).where(User.parent_id == user.id, User.email.is_not(None)).values(parent_id=None))
+    for u in [*managed, user]:
+        await db.execute(delete(RefreshToken).where(RefreshToken.user_id == u.id))
+        await db.execute(delete(Feedback).where(Feedback.user_id == u.id))
+        await db.execute(delete(Attempt).where(Attempt.user_id == u.id))
+        await db.execute(delete(ExamSession).where(ExamSession.user_id == u.id))
+        await detach_billing(db, u.id)
+        await db.delete(u)
+        await storage.delete(f"avatars/{u.id}")
 
 
 @router.get("", response_model=UserOut)
@@ -36,8 +56,12 @@ async def me(user: User = Depends(current_user)):
 async def update_profile(data: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     if data.full_name is not None:
         user.full_name = data.full_name.strip()
-    if data.locale is not None:
-        user.locale = data.locale
+    if data.role is not None and data.role != user.role:
+        if data.role == "parent" and user.parent_id:
+            raise HTTPException(400, t("role_has_parent"))
+        if data.role == "student" and await db.scalar(select(User.id).where(User.parent_id == user.id).limit(1)):
+            raise HTTPException(400, t("role_has_children"))
+        user.role = data.role
     await db.commit()
     return user_out(user)
 
@@ -73,9 +97,18 @@ async def export_data(user: User = Depends(current_user), db: AsyncSession = Dep
     sessions = (await db.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id))).all()
     sub = await db.scalar(select(Subscription).where(Subscription.user_id == user.id))
     payments = (await db.scalars(select(Payment).where(Payment.user_id == user.id).order_by(Payment.created_at))).all()
+    attempts = (await db.scalars(select(Attempt).where(Attempt.user_id == user.id).order_by(Attempt.created_at))).all()
+    exams = (await db.scalars(select(ExamSession).where(ExamSession.user_id == user.id).order_by(ExamSession.started_at))).all()
+    children = (await db.scalars(select(User).where(User.parent_id == user.id))).all()
     return {
-        "id": str(user.id), "email": user.email, "full_name": user.full_name,
-        "email_verified": user.email_verified, "google_linked": bool(user.google_sub), "locale": user.locale,
+        "id": str(user.id), "email": user.email, "username": user.username, "role": user.role,
+        "full_name": user.full_name, "email_verified": user.email_verified, "google_linked": bool(user.google_sub),
+        "parent_id": user.parent_id and str(user.parent_id),
+        "children": [{"id": str(c.id), "full_name": c.full_name, "username": c.username} for c in children],
+        "attempts": [{"task_id": str(a.task_id), "subject": a.subject_id, "source": a.source, "answer": a.answer,
+                      "correct": a.correct, "created_at": a.created_at} for a in attempts],
+        "exams": [{"title": e.title, "subject": e.subject_id, "started_at": e.started_at, "finished_at": e.finished_at,
+                   "score": e.score, "answers": e.answers} for e in exams],
         "created_at": user.created_at, "last_login_at": user.last_login_at,
         "consent_version": user.consent_version, "consent_at": user.consent_at,
         "sessions": [{"user_agent": t.user_agent, "created_at": t.created_at, "revoked": t.revoked} for t in sessions],
@@ -97,18 +130,15 @@ async def delete_account(
     """Right to erasure / consent withdrawal. Physically deletes personal data."""
     if user.password_hash and not verify_password(data.password, user.password_hash):
         raise HTTPException(400, t("wrong_password"))
-    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
-    await db.execute(delete(Feedback).where(Feedback.user_id == user.id))
-    await detach_billing(db, user.id)
-    await db.delete(user)
-    await storage.delete(f"avatars/{user.id}")
+    await erase_user(db, user)
     await db.commit()
     response.delete_cookie("refresh_token", path="/api/auth")
 
 
 @router.post("/feedback", status_code=201, dependencies=[Depends(rate_limit(5, 600))])
 async def send_feedback(data: FeedbackIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    db.add(Feedback(user_id=user.id, email=user.email, category=data.category, message=data.message, page=data.page))
+    email = user.email or (parent.email if user.parent_id and (parent := await db.get(User, user.parent_id)) else None)
+    db.add(Feedback(user_id=user.id, email=email or user.username or "", category=data.category, message=data.message, page=data.page))
     await db.commit()
     return {"ok": True}
 

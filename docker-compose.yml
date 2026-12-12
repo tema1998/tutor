@@ -13,7 +13,7 @@ x-backend-env: &backend-env
   SMTP_FROM: ${SMTP_FROM:-}
   SMTP_SSL: ${SMTP_SSL:-false}
   ADMIN_EMAIL: ${ADMIN_EMAIL:-}
-  APP_NAME: ${APP_NAME:-Nova}
+  APP_NAME: ${APP_NAME:-Skillio}
   B2_ENDPOINT_URL: ${B2_ENDPOINT_URL:-}
   B2_KEY_ID: ${B2_KEY_ID:-}
   B2_APPLICATION_KEY: ${B2_APPLICATION_KEY:-}
@@ -23,6 +23,7 @@ x-backend-env: &backend-env
   BEPAID_SHOP_ID: ${BEPAID_SHOP_ID:-}
   BEPAID_SECRET_KEY: ${BEPAID_SECRET_KEY:-}
   BEPAID_TEST: ${BEPAID_TEST:-true}
+  AI_PROVIDER: ${AI_PROVIDER:-}
 
 services:
   db:

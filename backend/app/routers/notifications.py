@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
 from ..deps import current_user, require_admin
-from ..i18n import get_lang, t
+from ..i18n import t
 from ..models import ChangelogEntry, Notification, User, now
 from ..notifications import changelog_baseline, get_prefs, localized, published, unread_count
 from ..ratelimit import rate_limit
@@ -110,10 +110,9 @@ async def changelog(
     rows = (await db.scalars(
         select(ChangelogEntry).where(published()).order_by(ChangelogEntry.published_at.desc()).limit(limit).offset(offset)
     )).all()
-    lang = get_lang()
     items = []
     for e in rows:
-        title, body = localized(e, lang)
+        title, body = localized(e)
         items.append(ChangelogOut(
             id=e.id, tag=e.tag, title=title, body=body, published_at=e.published_at, unread=_aware(e.published_at) > since,
         ))
