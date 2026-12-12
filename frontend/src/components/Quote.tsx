@@ -1,17 +1,24 @@
-import { Quote as QuoteIcon, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Quote as QuoteIcon } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n";
-import { quoteOfDay } from "../quotes";
+import { randomQuotes } from "../quotes";
+
+const PAGE = 5;
 
 export function QuoteCard({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
-  const [offset, setOffset] = useState(0);
-  const q = quoteOfDay(offset);
+  const [quotes] = useState(() => randomQuotes(PAGE));
+  const [pos, setPos] = useState(0);
+  const q = quotes[pos];
+  const step = (d: number) => setPos((pos + d + quotes.length) % quotes.length);
   return (
     <figure className={`quote-card${compact ? " compact" : ""}`}>
       <div className="quote-top">
-        <span className="eyebrow">{t.dashboard.quote.toUpperCase()}</span>
-        <button className="icon-btn sm-btn" onClick={() => setOffset(offset + 1)} aria-label={t.common.refresh} title={t.common.refresh}><RefreshCw size={14} /></button>
+        <span className="eyebrow">{t.dashboard.quote.toUpperCase()} · {pos + 1}/{quotes.length}</span>
+        <div className="quote-nav">
+          <button className="icon-btn sm-btn" onClick={() => step(-1)} aria-label={t.common.back} title={t.common.back}><ChevronLeft size={14} /></button>
+          <button className="icon-btn sm-btn" onClick={() => step(1)} aria-label={t.common.forward} title={t.common.forward}><ChevronRight size={14} /></button>
+        </div>
       </div>
       <QuoteIcon size={compact ? 18 : 26} className="quote-mark" />
       <blockquote>{q.text}</blockquote>

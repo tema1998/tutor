@@ -16,7 +16,7 @@ from ..models import RefreshToken, User, now
 from ..notifications import notify
 from ..ratelimit import client_ip, rate_limit
 from ..tasks import email as email_tasks
-from ..schemas import EmailIn, GoogleIn, LoginIn, RegisterIn, ResetIn, TokenOut, VerifyIn, user_out
+from ..schemas import EmailIn, GoogleIn, LoginIn, RefreshIn, RegisterIn, ResetIn, TokenOut, VerifyIn, user_out
 from ..security import (
     create_access_token, decode_email_change_token, decode_email_token, decode_reset_token, email_fingerprint_ok,
     hash_password, hash_token, new_refresh_token, reset_fingerprint_ok, verify_password,
@@ -61,7 +61,7 @@ async def _issue(db: AsyncSession, user: User, request: Request, response: Respo
         COOKIE, raw, max_age=s.refresh_token_days * 86400, httponly=True,
         secure=s.cookie_secure, samesite="strict", path="/api/auth",
     )
-    return TokenOut(access_token=create_access_token(str(user.id)), user=user_out(user))
+    return TokenOut(access_token=create_access_token(str(user.id)), refresh_token=raw, user=user_out(user))
 
 
 @router.post("/register", status_code=201, dependencies=[Depends(rate_limit(5))])
@@ -225,8 +225,9 @@ async def google(data: GoogleIn, request: Request, response: Response, db: Async
 
 
 @router.post("/refresh", response_model=TokenOut)
-async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    raw = request.cookies.get(COOKIE)
+async def refresh(request: Request, response: Response, data: RefreshIn | None = None, db: AsyncSession = Depends(get_db)):
+    # mobile clients send the token in the body; browsers rely on the httpOnly cookie
+    raw = (data.refresh_token if data else "") or request.cookies.get(COOKIE)
     tok = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw))) if raw else None
     if not tok:
         raise HTTPException(401, t("session_invalid"))
@@ -245,8 +246,8 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
 
 @router.post("/logout", status_code=204)
-async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    raw = request.cookies.get(COOKIE)
+async def logout(request: Request, response: Response, data: RefreshIn | None = None, db: AsyncSession = Depends(get_db)):
+    raw = (data.refresh_token if data else "") or request.cookies.get(COOKIE)
     tok = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw))) if raw else None
     if tok:
         tok.revoked = True

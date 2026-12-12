@@ -94,6 +94,22 @@ async def test_russian_errors_and_roles(client):
     assert (await client.patch("/api/me", json={"role": "teacher"}, headers=h)).status_code == 422
 
 
+async def test_refresh_token_in_body(client):
+    """Mobile clients store the token themselves instead of the cookie."""
+    await _verified_user(client)
+    r = await client.post("/api/auth/login", json={"email": "a@b.com", "password": "secret123"})
+    assert r.status_code == 200
+    raw = r.json()["refresh_token"]
+    assert raw
+    client.cookies.clear()  # pretend there is no cookie
+    r = await client.post("/api/auth/refresh", json={"refresh_token": raw})
+    assert r.status_code == 200
+    assert r.json()["access_token"] and r.json()["refresh_token"]
+    # the rotated token is single-use
+    assert (await client.post("/api/auth/refresh", json={"refresh_token": raw})).status_code == 401
+    assert (await client.post("/api/auth/refresh", json={"refresh_token": "nope"})).status_code == 401
+
+
 async def test_verify_token_single_use(client):
     _, tok = await _verified_user(client)
     assert (await client.post("/api/auth/verify-email", json={"token": tok})).status_code == 400

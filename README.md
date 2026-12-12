@@ -33,6 +33,19 @@ cd frontend && npm install && npm run dev                # http://localhost:5173
 ```
 Tests: `cd backend && pytest`.
 
+## Android app (`mobile/`)
+
+Expo + React Native (TypeScript) on the same backend:
+
+```bash
+cd mobile && npm install && npx expo start   # then press "a" for the Android emulator
+```
+
+- Set the backend address in `mobile/app.json` → `extra.apiUrl` (`http://10.0.2.2:8000` reaches `localhost` from the emulator; for a device use your LAN/public URL, HTTPS in production) and the site URL in `extra.webUrl` (billing opens in the browser — hosted payment page).
+- Auth: the API returns `refresh_token` in `TokenOut` and accepts it in the JSON body of `POST /api/auth/refresh` and `/api/auth/logout` — browsers keep using the httpOnly cookie. Tokens are stored in `expo-secure-store`.
+- Included: sign-in/sign-up/password reset, subjects → topics → trainer (single/multiple/short answers, solutions, streak), progress stats, profile. Not included: exams, family, notifications, admin — same API endpoints work if you add screens.
+- Build a release APK/AAB with `npx eas-cli build -p android` (requires `npm i -g eas-cli` and an Expo account), or `npx expo run:android` for a dev build.
+
 ## Server setup (once)
 
 1. Install Docker on the server, clone the repo to e.g. `/opt/app`, `cp .env.example .env` and fill it in

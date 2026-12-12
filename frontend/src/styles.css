@@ -149,6 +149,8 @@ svg { flex-shrink: 0; }
 .foundation-strip > span:not(.eyebrow) { font-family: var(--display); font-size: 19px; letter-spacing: -.04em; }
 .tech-detail { font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: 0; }
 .section-block { padding: 100px 0; border-bottom: 1px solid var(--line); }
+.quotes-strip { padding: 60px 0; }
+.quotes-strip .quote-card { max-width: 640px; margin: 0 auto; }
 .section-heading { display: flex; justify-content: space-between; gap: 30px; align-items: flex-end; margin-bottom: 44px; }
 .section-kicker { display: block; color: var(--a2); margin-bottom: 23px; }
 .section-heading > p { font-size: 12px; line-height: 1.8; color: var(--muted); margin-bottom: 3px; }

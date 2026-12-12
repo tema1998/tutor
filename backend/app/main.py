@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy import text
 
@@ -36,6 +37,10 @@ async def security_headers(request: Request, call_next):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
 
+
+# dev only: lets the mobile web preview / LAN clients reach the API from another origin
+if not s.is_prod:
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 if s.trusted_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in s.trusted_hosts.split(",") if h.strip()])

@@ -1,9 +1,9 @@
 import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, Shield, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
-import { quoteOfDay } from "../quotes";
+import { randomQuote } from "../quotes";
 import { InboxProvider, useInbox } from "../inbox";
 import CommandCenter, { SearchTrigger } from "./CommandPalette";
 import FeedbackWidget from "./FeedbackWidget";
@@ -47,7 +47,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     "/app/settings": s.settings, "/app/billing": s.billing, "/app/admin": s.adminCrumb, "/app/changelog": s.changelog,
     "/app/stats": s.stats, "/app/family": parent ? s.children : s.family,
   };
-  const quote = quoteOfDay();
+  const [quote] = useState(randomQuote);
   return (
     <div className="shell">
       <aside className="sidebar glass">

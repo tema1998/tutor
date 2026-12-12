@@ -6,6 +6,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { Logo, Orbit, Toggles } from "../components/bits";
 import { PlanCards, type Plan } from "../components/Plans";
+import { QuoteCard } from "../components/Quote";
 import { nl, useI18n } from "../i18n";
 
 const moduleMeta = [
@@ -94,6 +95,10 @@ export default function Landing() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section className="quotes-strip section-block" aria-label={t.dashboard.quote}>
+          <QuoteCard />
         </section>
 
         <section className="approach section-block" id="approach" aria-labelledby="approach-title">

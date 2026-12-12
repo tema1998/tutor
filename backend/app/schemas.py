@@ -100,7 +100,12 @@ class UserOut(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    refresh_token: str | None = None  # sent to non-browser clients; browsers use the httpOnly cookie
     user: UserOut
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field("", max_length=2048)
 
 
 def user_out(u) -> UserOut:
