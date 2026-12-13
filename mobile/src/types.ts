@@ -23,3 +23,10 @@ export type Stats = {
 export const pct = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)}%`);
 export const showAnswer = (task: Pick<Task, "options" | "kind">, answer: string[]) =>
   task.kind === "short" ? answer.join(" / ") : answer.map((a) => `${Number(a) + 1}) ${task.options[Number(a)] ?? ""}`).join("; ");
+export type Child = {
+  id: string; full_name: string; username: string | null; email: string | null; managed: boolean; created_at: string;
+  last_active: string | null; plan: Plan; plan_until: string | null; week: number; accuracy: number | null;
+};
+
+/** Absolute URL for images stored as site-relative paths. */
+export const assetUrl = (url: string, base: string) => (/^https?:/.test(url) ? url : `${base}${url.startsWith("/") ? "" : "/"}${url}`);

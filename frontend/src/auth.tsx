@@ -16,10 +16,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    refreshSession().then((s) => {
-      if (s) { setToken(s.access_token); setUser(s.user); }
-      setLoading(false);
-    });
+    refreshSession()
+      .then((s) => {
+        if (s) { setToken(s.access_token); setUser(s.user); return; }
+        // dev mode: backend may authenticate an existing account without a token (DEV_AUTH_EMAIL)
+        return api<User>("/me").then(setUser).catch(() => {});
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const signIn = useCallback(async (path: string, body: unknown) => {

@@ -1,25 +1,61 @@
 {
   "expo": {
-    "name": "Nova",
-    "slug": "nova-tutor",
-    "version": "0.1.0",
+    "name": "Skillio",
+    "slug": "skillio",
+    "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "nova",
-    "userInterfaceStyle": "light",
-    "backgroundColor": "#ffffff",
+    "scheme": "skillio",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#f4f2ec",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nova.tutor"
+      "bundleIdentifier": "by.skillio.app"
     },
     "android": {
-      "package": "com.nova.tutor"
+      "package": "by.skillio.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-mono.png",
+        "backgroundColor": "#ef592f"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "extra": {
       "apiUrl": "http://10.0.2.2:8000",
       "webUrl": "http://10.0.2.2:5173"
     },
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/feather.ttf",
+            "./assets/fonts/Inter_400Regular.ttf",
+            "./assets/fonts/Inter_500Medium.ttf",
+            "./assets/fonts/Inter_600SemiBold.ttf",
+            "./assets/fonts/SpaceGrotesk_600SemiBold.ttf"
+          ]
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#f4f2ec",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#191b18"
+          }
+        }
+      ],
+      "@react-native-google-signin/google-signin"
     ]
   }
 }

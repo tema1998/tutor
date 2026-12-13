@@ -1,5 +1,6 @@
-import * as SecureStore from "expo-secure-store";
+import { storage as SecureStore } from "./storage";
 import { API_URL } from "./config";
+import { t } from "./i18n";
 
 export type User = {
   id: string; email: string | null; username: string | null; role: "student" | "parent"; parent_id: string | null;
@@ -39,8 +40,12 @@ function message(body: any, status: number): string {
   const d = body?.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d) && d[0]?.msg) return String(d[0].msg).replace(/^Value error, /, "");
-  return `Ошибка ${status}`;
+  return t.common.errorStatus(status);
 }
+
+/** Called when the session can no longer be refreshed (the auth context signs the user out). */
+let onExpired: () => void = () => {};
+export const setOnSessionExpired = (f: () => void) => { onExpired = f; };
 
 let refreshing: Promise<TokenOut | null> | null = null;
 export function refreshSession(): Promise<TokenOut | null> {
@@ -80,6 +85,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     const s = await refreshSession();
     if (s) return api<T>(path, opts, false);
     await clearTokens();
+    onExpired();
   }
   if (r.status === 204) return undefined as T;
   const body = await r.json().catch(() => null);

@@ -43,8 +43,9 @@ cd mobile && npm install && npx expo start   # then press "a" for the Android em
 
 - Set the backend address in `mobile/app.json` → `extra.apiUrl` (`http://10.0.2.2:8000` reaches `localhost` from the emulator; for a device use your LAN/public URL, HTTPS in production) and the site URL in `extra.webUrl` (billing opens in the browser — hosted payment page).
 - Auth: the API returns `refresh_token` in `TokenOut` and accepts it in the JSON body of `POST /api/auth/refresh` and `/api/auth/logout` — browsers keep using the httpOnly cookie. Tokens are stored in `expo-secure-store`.
-- Included: sign-in/sign-up/password reset, subjects → topics → trainer (single/multiple/short answers, solutions, streak), progress stats, profile. Not included: exams, family, notifications, admin — same API endpoints work if you add screens.
-- Build a release APK/AAB with `npx eas-cli build -p android` (requires `npm i -g eas-cli` and an Expo account), or `npx expo run:android` for a dev build.
+- `extra.apiUrl`/`extra.webUrl` can also be overridden with `EXPO_PUBLIC_API_URL`/`EXPO_PUBLIC_WEB_URL`.
+- Included: sign-in/sign-up/password reset + native Google sign-in, subjects → topics → trainer (single/multiple/short answers, solutions, streak, AI explanations), progress stats, profile, light/dark themes. Not included: exams, family, notifications, admin — same API endpoints work if you add screens.
+- Build a release APK/AAB with `npx eas-cli build -p android` (requires `npm i -g eas-cli` and an Expo account), or `npx expo run:android` for a dev build. Google sign-in needs a dev/release build — the native module isn't in Expo Go.
 
 ## Server setup (once)
 
@@ -135,6 +136,8 @@ Never hard-code user-facing text in components or routers.
 ## Google sign-in
 
 Google Cloud Console → Credentials → OAuth client ID (Web). Add your domain (and `http://localhost:5173`) to *Authorized JavaScript origins*, put the ID into `GOOGLE_CLIENT_ID`. The ID token is verified server-side.
+
+Android app: create an Android OAuth client in the same project for the package `by.skillio.app` and your signing SHA-1 (debug keystore for dev builds, Play/EAS keystore for release). The app fetches the Web client ID from `/api/config` and requests an ID token with it, so the same `GOOGLE_CLIENT_ID` covers both site and app — no extra backend setting needed.
 
 ## Security
 

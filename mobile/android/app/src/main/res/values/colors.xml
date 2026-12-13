@@ -1,0 +1,7 @@
+<resources>
+  <color name="splashscreen_background">#f4f2ec</color>
+  <color name="iconBackground">#ef592f</color>
+  <color name="colorPrimary">#023c69</color>
+  <color name="colorPrimaryDark">#f4f2ec</color>
+  <color name="activityBackground">#f4f2ec</color>
+</resources>

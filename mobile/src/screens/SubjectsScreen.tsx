@@ -1,58 +1,51 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { api } from "../api";
-import { colors } from "../theme";
-import type { Subject } from "../types";
-import { Card, Loading, Muted, Screen } from "../ui";
+import React from "react";
+import { View } from "react-native";
+import { useApi } from "../hooks";
+import { t } from "../i18n";
+import { fonts, useTheme } from "../theme";
+import type { Stats, Subject } from "../types";
+import { pct } from "../types";
+import { Badge, Button, Card, ErrorState, FadeIn, Icon, Loading, Message, ProgressBar, Row, Screen, subjectIcon, Txt } from "../ui";
+
+const s = t.subjects;
 
 export default function SubjectsScreen({ navigation }: any) {
-  const [subjects, setSubjects] = useState<Subject[] | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const { c } = useTheme();
+  const subjects = useApi<Subject[]>("/subjects");
+  const stats = useApi<Stats>("/stats");
 
-  const load = useCallback(() => {
-    api<Subject[]>("/subjects").then(setSubjects).catch(() => setSubjects([]));
-  }, []);
-  useEffect(load, [load]);
-
-  if (subjects === null) return <Loading />;
+  if (subjects.error && !subjects.data) return <ErrorState onRetry={subjects.reload} />;
+  if (!subjects.data) return <Loading />;
+  const bySubject = Object.fromEntries((stats.data?.subjects ?? []).map((x) => [x.id, x]));
 
   return (
-    <Screen>
-      <FlatList
-        data={subjects}
-        keyExtractor={(s) => s.id}
-        contentContainerStyle={{ padding: 16 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); load(); setRefreshing(false); }} />}
-        ListEmptyComponent={<Muted>Пока нет предметов</Muted>}
-        renderItem={({ item }) => (
-          <Card>
-            <Text style={st.name}>{item.name}</Text>
-            <Muted>{item.tasks} заданий · {item.exams} вариантов экзамена</Muted>
-            <Pressable style={st.start} onPress={() => navigation.navigate("Trainer", { subject: item.id, title: item.name })}>
-              <Text style={st.startText}>Тренироваться</Text>
-            </Pressable>
-            {item.topics.length > 0 && (
-              <View style={st.topics}>
-                {item.topics.map((t) => (
-                  <Pressable key={t.id} style={st.topic} disabled={!t.tasks}
-                    onPress={() => navigation.navigate("Trainer", { subject: item.id, topic: t.id, title: t.title })}>
-                    <Text style={[st.topicText, !t.tasks && { opacity: 0.4 }]}>{t.title} ({t.tasks})</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </Card>
-        )}
-      />
+    <Screen eyebrow={s.eyebrow} title={s.title} lead={s.lead} onRefresh={() => Promise.all([subjects.reload(), stats.reload()])}>
+      <View style={{ gap: 14 }}>
+        {subjects.data.map((x, i) => {
+          const st = bySubject[x.id];
+          return (
+            <FadeIn key={x.id} delay={i * 70}>
+              <Card onPress={() => navigation.navigate("Subject", { id: x.id, title: x.name })} style={{ padding: 20 }}>
+                <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <View style={{ width: 52, height: 52, borderRadius: 14, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+                    <Icon name={subjectIcon(x.id)} size={24} color={c.accentStrong} />
+                  </View>
+                  {st?.forecast != null ? <Badge icon="trending-up" label={t.stats.forecast(st.forecast)} /> : <Icon name="arrow-up-right" size={20} color={c.muted} />}
+                </Row>
+                <Txt v="h2" style={{ marginTop: 16 }}>{x.name}</Txt>
+                <Txt v="small" style={{ marginTop: 4 }}>{s.meta(x.tasks, x.exams)}</Txt>
+                <Row style={{ marginTop: 16 }}>
+                  <ProgressBar value={st?.accuracy ?? 0} style={{ flex: 1 }} />
+                  <Txt v="small" style={{ fontFamily: fonts.medium, minWidth: 38, textAlign: "right" }}>{pct(st?.accuracy)}</Txt>
+                </Row>
+                <Button title={t.home.start} small iconRight="play" disabled={!x.tasks} style={{ marginTop: 16 }}
+                  onPress={() => navigation.navigate("Trainer", { subject: x.id, title: x.name })} />
+              </Card>
+            </FadeIn>
+          );
+        })}
+        {!subjects.data.length && <Message title={s.empty} />}
+      </View>
     </Screen>
   );
 }
-
-const st = StyleSheet.create({
-  name: { fontSize: 20, fontWeight: "700", color: colors.text, marginBottom: 4 },
-  start: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 10, alignItems: "center", marginTop: 12 },
-  startText: { color: "#fff", fontWeight: "600" },
-  topics: { marginTop: 12, gap: 4 },
-  topic: { paddingVertical: 6 },
-  topicText: { color: colors.primary, fontSize: 14 },
-});

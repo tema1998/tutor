@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # AI explanations: "" = demo stub in development, disabled in production (add a provider in app/ai.py)
     ai_provider: str = ""
     max_children: int = 5
+    # dev only: log every request in as this existing account, no login needed — ignored in production
+    dev_auth_email: str = ""
 
     @property
     def payment_provider(self) -> str:
@@ -73,6 +75,10 @@ class Settings(BaseSettings):
     @property
     def is_prod(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def dev_email(self) -> str:
+        return "" if self.is_prod else self.dev_auth_email.strip().lower()
 
 
 @lru_cache

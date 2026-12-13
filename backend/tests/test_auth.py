@@ -6,6 +6,7 @@ os.environ["RATE_LIMIT_ENABLED"] = "false"
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from app.config import get_settings  # noqa: E402
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -277,3 +278,70 @@ async def test_avatar_upload(client, monkeypatch):
 async def test_avatar_storage_disabled(client):
     _, h = await _login(client, "u@b.com")
     assert (await client.put("/api/me/avatar", content=b"\xff\xd8\xff", headers=h)).status_code == 503
+
+
+def _google(monkeypatch, client_id="web-client-id", **claims):
+    """Enable Google sign-in and make the ID-token check return `claims` (only for the configured audience)."""
+    from app.config import get_settings
+    from app.routers import auth
+
+    monkeypatch.setattr(get_settings(), "google_client_id", client_id)
+    info = {"sub": "g-123", "email": "G@Mail.com", "email_verified": True, "name": "Гугл Юзер", "picture": "https://p/x.png", **claims}
+
+    def verify(token, request, audience):
+        if token != "good" or audience != client_id:
+            raise ValueError("bad token")
+        return info
+
+    monkeypatch.setattr(auth.id_token, "verify_oauth2_token", verify)
+
+
+async def test_google_disabled_without_client_id(client, monkeypatch):
+    _google(monkeypatch, client_id="")
+    assert (await client.post("/api/auth/google", json={"credential": "good"})).status_code == 503
+
+
+async def test_google_sign_up_and_sign_in(client, monkeypatch):
+    _google(monkeypatch)
+    assert (await client.post("/api/auth/google", json={"credential": "bad", "accept_terms": True})).status_code == 401
+    r = await client.post("/api/auth/google", json={"credential": "good"})
+    assert r.status_code == 400 and r.json()["detail"] == "consent_required"
+
+    r = await client.post("/api/auth/google", json={"credential": "good", "accept_terms": True, "role": "parent"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["refresh_token"]  # the mobile app keeps it in secure storage
+    u = body["user"]
+    assert u["email"] == "g@mail.com" and u["role"] == "parent" and u["has_google"] and not u["has_password"]
+    assert u["email_verified"] and u["full_name"] == "Гугл Юзер"
+
+    # returning user: no consent needed, same account
+    r = await client.post("/api/auth/google", json={"credential": "good"})
+    assert r.status_code == 200 and r.json()["user"]["id"] == u["id"]
+
+
+async def test_google_links_existing_password_account(client, monkeypatch):
+    await _verified_user(client)
+    _google(monkeypatch, email="a@b.com")
+    r = await client.post("/api/auth/google", json={"credential": "good"})
+    assert r.status_code == 200
+    u = r.json()["user"]
+    assert u["has_google"] and u["has_password"]
+    assert (await client.post("/api/auth/login", json={"email": "a@b.com", "password": "secret123"})).status_code == 200
+
+
+async def test_google_unverified_email_rejected(client, monkeypatch):
+    _google(monkeypatch, email_verified=False)
+    assert (await client.post("/api/auth/google", json={"credential": "good", "accept_terms": True})).status_code == 401
+
+
+async def test_dev_auth_bypass(client, monkeypatch):
+    """DEV_AUTH_EMAIL logs every request in as an existing account (dev only)."""
+    await _verified_user(client)
+    s = get_settings()
+    assert (await client.get("/api/me")).status_code == 401
+    monkeypatch.setattr(s, "dev_auth_email", "a@b.com")
+    r = await client.get("/api/me")
+    assert r.status_code == 200 and r.json()["email"] == "a@b.com"
+    monkeypatch.setattr(s, "dev_auth_email", "nobody@b.com")
+    assert (await client.get("/api/me")).status_code == 401

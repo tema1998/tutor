@@ -112,7 +112,7 @@ const ru = {
     sentAfter: ". Перейдите по ней, чтобы завершить регистрацию.",
     resend: "Отправить письмо ещё раз",
     editorialEyebrow: "SKILLIO / ПОДГОТОВКА К ЦТ",
-    editorialTitle: "Каждое задание —\nещё один шаг",
+    editorialTitle: "Каждое решённое задание —\nещё один шаг",
     editorialAccent: "к твоему баллу.",
     editorialFoot: "Математика, русский язык, физика.\nПо 15 минут в день.",
     regStep: "НОВОЕ НАЧАЛО",

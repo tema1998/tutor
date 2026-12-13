@@ -79,14 +79,15 @@ async def task_out(db: AsyncSession, tasks: list[Task]) -> list[TaskOut]:
 # ---- quotas ----
 
 async def _used(db: AsyncSession, user_id: uuid.UUID, key: str) -> int:
+    today = day_start().astimezone(timezone.utc)
     if key == "daily_tasks":
         q = select(func.count()).select_from(Attempt).where(
-            Attempt.user_id == user_id, Attempt.source == "trainer", Attempt.created_at >= day_start())
+            Attempt.user_id == user_id, Attempt.source == "trainer", Attempt.created_at >= today)
     elif key == "weekly_exams":
         q = select(func.count()).select_from(ExamSession).where(
             ExamSession.user_id == user_id, ExamSession.started_at >= now() - timedelta(days=7))
     else:
-        q = select(func.count()).select_from(AiRequest).where(AiRequest.user_id == user_id, AiRequest.created_at >= day_start())
+        q = select(func.count()).select_from(AiRequest).where(AiRequest.user_id == user_id, AiRequest.created_at >= today)
     return await db.scalar(q) or 0
 
 
