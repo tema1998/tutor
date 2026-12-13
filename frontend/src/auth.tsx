@@ -19,8 +19,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshSession()
       .then((s) => {
         if (s) { setToken(s.access_token); setUser(s.user); return; }
-        // dev mode: backend may authenticate an existing account without a token (DEV_AUTH_EMAIL)
-        return api<User>("/me").then(setUser).catch(() => {});
       })
       .finally(() => setLoading(false));
   }, []);

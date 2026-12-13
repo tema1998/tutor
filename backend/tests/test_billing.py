@@ -45,7 +45,8 @@ async def login(client, email="u@b.com", admin=False):
         await s.commit()
         uid = u.id
     r = await client.post("/api/auth/verify-email", json={"token": create_email_token(str(uid))})
-    return uid, {"Authorization": "Bearer " + r.json()["access_token"]}
+    from app.security import create_admin_token
+    return uid, {"Authorization": "Bearer " + (create_admin_token() if admin else r.json()["access_token"])}
 
 
 async def pay(client, h, plan="standard", auto_renew=True, result="ok"):

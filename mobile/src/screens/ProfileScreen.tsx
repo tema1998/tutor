@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import Constants from "expo-constants";
+import { APP_VERSION, BUILD_TIME } from "../config";
 import { api, ApiError, User } from "../api";
 import { useAuth } from "../auth";
 import { openWeb } from "../hooks";
@@ -103,7 +103,7 @@ export default function ProfileScreen() {
       </Section>
 
       <Button title={p.logout} icon="log-out" variant="danger" onPress={logout} style={{ marginTop: 28 }} />
-      <Txt v="small" style={{ textAlign: "center", marginTop: 16, fontSize: 12 }}>{p.version(Constants.expoConfig?.version ?? "1.0.0")}</Txt>
+      <Txt v="small" style={{ textAlign: "center", marginTop: 16, fontSize: 12 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
     </Screen>
   );
 }

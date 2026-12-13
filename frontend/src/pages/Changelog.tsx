@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Megaphone, Newspaper, PenLine, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
-import { useAuth } from "../auth";
 import { Field } from "../components/bits";
 import { useI18n } from "../i18n";
 import { useInbox, type ChangelogEntry } from "../inbox";
@@ -13,13 +12,12 @@ const TAGS = ["new", "improved", "fixed"] as const;
 
 type List = { items: ChangelogEntry[]; total: number };
 
-export default function Changelog() {
-  const { user } = useAuth();
+export default function Changelog({ admin = false }: { admin?: boolean }) {
   const { t, locale } = useI18n();
   const w = t.changelog;
   const c = t.common;
   const toast = useToast();
-  const { zeroChangelog } = useInbox();
+  const inbox = useInbox();
   const [items, setItems] = useState<ChangelogEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -31,16 +29,16 @@ export default function Changelog() {
   const markedSeen = useRef(false);
 
   const load = useCallback(
-    () => api<List>(`/changelog?limit=${PAGE}&offset=${page * PAGE}`)
+    () => api<List>(`${admin ? "/admin/changelog" : "/changelog"}?limit=${PAGE}&offset=${page * PAGE}`)
       .then((r) => { setItems(r.items); setTotal(r.total); }).catch(fail),
-    [page, fail],
+    [page, fail, admin],
   );
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    if (markedSeen.current) return;
+    if (admin || markedSeen.current) return;
     markedSeen.current = true;
-    api("/changelog/seen", { method: "POST", body: {} }).then(zeroChangelog).catch(() => {});
+    api("/changelog/seen", { method: "POST", body: {} }).then(() => inbox?.zeroChangelog()).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -73,7 +71,7 @@ export default function Changelog() {
     <>
       <div className="page-head changelog-head">
         <div><span className="eyebrow">{w.eyebrow}</span><h1>{w.title}</h1><p className="muted">{w.lead}</p></div>
-        {user!.is_admin && (
+        {admin && (
           <button className="btn" onClick={() => setComposing(!composing)}>
             {composing ? <X size={15} /> : <PenLine size={15} />} {composing ? c.cancel : w.publish}
           </button>
@@ -115,7 +113,7 @@ export default function Changelog() {
             </div>
             <h3>{e.title}</h3>
             {e.body && <p className="muted">{e.body}</p>}
-            {user!.is_admin && (
+            {admin && (
               <span className="changelog-admin">
                 {confirmId === e.id ? (
                   <span className="row">

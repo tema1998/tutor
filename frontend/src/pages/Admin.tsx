@@ -1,11 +1,10 @@
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Search, ShieldCheck, ShieldOff, Trash2, UserCheck, UserX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Trash2, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import AdminContent from "./AdminContent";
+import Changelog from "./Changelog";
 import AdminFeedback from "./AdminFeedback";
 import AdminJobs from "./AdminJobs";
 import AdminMetrics from "./AdminMetrics";
@@ -23,7 +22,6 @@ type Stats = {
 const PAGE = 15;
 
 export default function Admin() {
-  const { user } = useAuth();
   const { t, locale } = useI18n();
   const a = t.admin;
   const toast = useToast();
@@ -34,7 +32,7 @@ export default function Admin() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"users" | "content" | "metrics" | "feedback" | "jobs">("content");
+  const [tab, setTab] = useState<"users" | "content" | "metrics" | "feedback" | "jobs" | "changelog">("content");
   const [failedJobs, setFailedJobs] = useState(0);
   const [newFb, setNewFb] = useState(0);
 
@@ -54,7 +52,6 @@ export default function Admin() {
   useEffect(() => { loadUsers(); }, [loadUsers]);
   useEffect(() => { const t = setTimeout(() => { setPage(0); setQuery(q.trim()); }, 300); return () => clearTimeout(t); }, [q]);
 
-  if (!user!.is_admin) return <Navigate to="/app" replace />;
 
   const patch = async (u: AdminUser, body: Partial<Pick<AdminUser, "is_active" | "is_admin">>, ok: string) => {
     try { await api(`/admin/users/${u.id}`, { method: "PATCH", body }); toast(ok); loadUsers(); loadStats(); } catch (e) { fail(e); }
@@ -80,9 +77,10 @@ export default function Admin() {
         <button role="tab" aria-selected={tab === "metrics"} className={tab === "metrics" ? "active" : ""} onClick={() => setTab("metrics")}>{a.metricsTab}</button>
         <button role="tab" aria-selected={tab === "feedback"} className={tab === "feedback" ? "active" : ""} onClick={() => setTab("feedback")}>{a.feedback}{newFb > 0 && <span className="count">{newFb}</span>}</button>
         <button role="tab" aria-selected={tab === "jobs"} className={tab === "jobs" ? "active" : ""} onClick={() => setTab("jobs")}>{a.jobs}{failedJobs > 0 && <span className="count">{failedJobs}</span>}</button>
+        <button role="tab" aria-selected={tab === "changelog"} className={tab === "changelog" ? "active" : ""} onClick={() => setTab("changelog")}>{t.shell.changelog}</button>
       </div>
 
-      {tab === "content" ? <AdminContent /> : tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
+      {tab === "changelog" ? <Changelog admin /> : tab === "content" ? <AdminContent /> : tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
       <div className="admin-stats">
         {cards.map(([label, value], i) => (
           <motion.div className="glass stat" key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
@@ -115,7 +113,6 @@ export default function Admin() {
             <thead><tr><th>{a.colUser}</th><th>{a.colStatus}</th><th>{a.colLogin}</th><th>{a.colCreated}</th><th>{a.colSeen}</th><th /></tr></thead>
             <tbody>
               {items.map((u) => {
-                const self = u.id === user!.id;
                 return (
                   <tr key={u.id} className={u.is_active ? "" : "off"}>
                     <td><b>{u.full_name || "—"}</b><small>{u.email ?? u.username} · {a.roles[u.role] ?? u.role}</small></td>
@@ -129,11 +126,10 @@ export default function Admin() {
                     <td>{fmt(u.created_at)}</td>
                     <td>{fmt(u.last_login_at)}</td>
                     <td className="actions">
-                      {self ? <span className="muted">{a.you}</span> : confirmId === u.id ? (
+                      {confirmId === u.id ? (
                         <span className="row"><button className="btn sm danger-btn" onClick={() => remove(u)}>{t.common.delete}</button><button className="btn sm ghost" onClick={() => setConfirmId(null)}>{t.common.cancel}</button></span>
                       ) : (
                         <span className="row">
-                          <button className="icon-btn" title={u.is_admin ? a.revokeAdmin : a.makeAdmin} aria-label={u.is_admin ? a.revokeAdmin : a.makeAdmin} onClick={() => patch(u, { is_admin: !u.is_admin }, u.is_admin ? a.revoked : a.granted)}>{u.is_admin ? <ShieldOff size={16} /> : <ShieldCheck size={16} />}</button>
                           <button className="icon-btn" title={u.is_active ? a.disable : a.enable} aria-label={u.is_active ? a.disable : a.enable} onClick={() => patch(u, { is_active: !u.is_active }, u.is_active ? a.disabled : a.enabled)}>{u.is_active ? <UserX size={16} /> : <UserCheck size={16} />}</button>
                           <button className="icon-btn" title={t.common.delete} aria-label={t.common.delete} onClick={() => setConfirmId(u.id)}><Trash2 size={16} /></button>
                         </span>

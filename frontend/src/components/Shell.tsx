@@ -1,4 +1,4 @@
-import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, Shield, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
@@ -38,13 +38,12 @@ function ShellInner({ children }: { children: ReactNode }) {
     ...baseItems,
     { to: "/app/changelog", label: s.changelog, icon: Newspaper, end: false, count: changelog },
     { to: "/app/settings", label: s.settings, icon: Settings, end: false, tab: true },
-    ...(user!.is_admin ? [{ to: "/app/admin", label: s.admin, icon: Shield, end: false }] : []),
   ];
   const { pathname } = useLocation();
   const display = user!.full_name || user!.username || user!.email || "";
   const initials = display.slice(0, 2).toUpperCase();
   const crumbs: Record<string, string> = {
-    "/app/settings": s.settings, "/app/billing": s.billing, "/app/admin": s.adminCrumb, "/app/changelog": s.changelog,
+    "/app/settings": s.settings, "/app/billing": s.billing, "/app/changelog": s.changelog,
     "/app/stats": s.stats, "/app/family": parent ? s.children : s.family,
   };
   const [quote] = useState(randomQuote);

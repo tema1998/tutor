@@ -50,8 +50,11 @@ async def test_metrics(client):
             UserActivity(user_id=c.id, day=d - timedelta(days=40)),
         ])
         await s.commit()
-        h = {"Authorization": "Bearer " + create_access_token(str(admin.id))}
+        from app.security import create_admin_token
+        h = {"Authorization": "Bearer " + create_admin_token()}
 
+    await client.get("/api/me", headers={"Authorization": "Bearer " + create_access_token(str(admin.id))})
+    await client.get("/api/me", headers={"Authorization": "Bearer " + create_access_token(str(a.id))})
     assert (await client.get("/api/admin/metrics", headers={"Authorization": "Bearer " + create_access_token(str(a.id))})).status_code == 403
     r = await client.get("/api/admin/metrics", headers=h)
     assert r.status_code == 200

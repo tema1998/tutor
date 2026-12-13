@@ -35,7 +35,8 @@ async def login(client, email="s@b.com", admin=False, role="student"):
         await s.commit()
         uid = u.id
     r = await client.post("/api/auth/verify-email", json={"token": create_email_token(str(uid))})
-    return uid, {"Authorization": "Bearer " + r.json()["access_token"]}
+    from app.security import create_admin_token
+    return uid, {"Authorization": "Bearer " + (create_admin_token() if admin else r.json()["access_token"])}
 
 
 CHOICE = {"part": "A", "kind": "single", "text": "$2+2=$?", "options": ["3", "4", "5"], "answer": ["1"],

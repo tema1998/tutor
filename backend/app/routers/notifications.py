@@ -133,6 +133,17 @@ async def _entry(db: AsyncSession, eid: uuid.UUID) -> ChangelogEntry:
     return e
 
 
+@admin.get("", response_model=ChangelogListOut)
+async def admin_list(
+    limit: int = Query(20, ge=1, le=50), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db),
+):
+    total = await db.scalar(select(func.count()).select_from(ChangelogEntry)) or 0
+    rows = (await db.scalars(select(ChangelogEntry).order_by(ChangelogEntry.published_at.desc()).limit(limit).offset(offset))).all()
+    return ChangelogListOut(items=[ChangelogOut(
+        id=e.id, tag=e.tag, title=e.title_ru, body=e.body_ru, published_at=e.published_at, unread=False,
+    ) for e in rows], total=total)
+
+
 @admin.get("/{eid}", response_model=ChangelogAdminOut)
 async def admin_get(eid: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await _entry(db, eid)

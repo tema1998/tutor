@@ -7,7 +7,7 @@ from sqlalchemy import text
 from .config import get_settings
 from .db import engine
 from .i18n import t
-from .routers import admin, admin_content, auth, billing, exams, family, learning, notifications, users
+from .routers import admin, admin_auth, admin_content, auth, billing, exams, family, learning, notifications, users
 
 s = get_settings()
 app = FastAPI(
@@ -46,6 +46,7 @@ if s.trusted_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in s.trusted_hosts.split(",") if h.strip()])
 
 
+app.include_router(admin_auth.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(users.public, prefix="/api")

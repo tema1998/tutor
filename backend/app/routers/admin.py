@@ -94,7 +94,7 @@ async def update_user(
         if not data.is_active:
             await db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True))
     if data.is_admin is not None:
-        user.is_admin = data.is_admin
+        raise HTTPException(400, t("forbidden"))
     await db.commit()
     return admin_user_out(user)
 

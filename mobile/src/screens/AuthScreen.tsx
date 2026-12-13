@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { api, ApiError } from "../api";
 import { Role, useAuth } from "../auth";
+import { APP_VERSION, BUILD_TIME } from "../config";
 import { googleAvailable, GoogleError } from "../google";
 import { openWeb } from "../hooks";
 import { t } from "../i18n";
@@ -176,6 +177,7 @@ export default function AuthScreen() {
           )}
           {mode === "forgot" && <Button title={a.backToLogin} variant="ghost" icon="arrow-left" onPress={() => go("login")} style={{ marginTop: 8 }} />}
         </FadeIn>
+        <Txt v="small" style={{ textAlign: "center", marginTop: 24, fontSize: 12 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
       </ScrollView>
     </KeyboardAvoidingView>
   );

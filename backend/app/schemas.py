@@ -111,7 +111,7 @@ class RefreshIn(BaseModel):
 def user_out(u) -> UserOut:
     return UserOut(
         id=u.id, email=u.email, username=u.username, role=u.role, parent_id=u.parent_id, full_name=u.full_name,
-        avatar_url=u.avatar_url, email_verified=u.email_verified, is_admin=u.is_admin, created_at=u.created_at,
+        avatar_url=u.avatar_url, email_verified=u.email_verified, is_admin=False, created_at=u.created_at,
         has_password=bool(u.password_hash), has_google=bool(u.google_sub),
     )
 

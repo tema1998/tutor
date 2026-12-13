@@ -31,8 +31,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (s) { setUser(s.user); return; }
           await clearTokens();
         }
-        // dev mode: backend may authenticate an existing account without a token (DEV_AUTH_EMAIL)
-        await api<User>("/me").then(setUser).catch(() => {});
       } finally {
         setLoading(false);
       }

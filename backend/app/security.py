@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -36,6 +37,28 @@ def decode_access_token(token: str) -> str | None:
     except jwt.PyJWTError:
         return None
     return data["sub"] if data.get("typ") == "access" else None
+
+
+def _admin_fingerprint() -> str:
+    s = get_settings()
+    return hmac.new(s.secret_key.encode(), f"{s.admin_login}\0{s.admin_password}".encode(), hashlib.sha256).hexdigest()
+
+
+def create_admin_token() -> str:
+    s = get_settings()
+    exp = datetime.now(timezone.utc) + timedelta(minutes=s.access_token_minutes)
+    return jwt.encode({"sub": "admin", "typ": "admin", "exp": exp, "fp": _admin_fingerprint()}, s.secret_key, algorithm="HS256")
+
+
+def decode_admin_token(token: str) -> bool:
+    s = get_settings()
+    if not s.admin_login or not s.admin_password:
+        return False
+    try:
+        data = jwt.decode(token, s.secret_key, algorithms=["HS256"], options={"require": ["exp", "sub"]})
+    except jwt.PyJWTError:
+        return False
+    return data.get("typ") == "admin" and data.get("sub") == "admin" and secrets.compare_digest(str(data.get("fp", "")), _admin_fingerprint())
 
 
 def create_email_token(user_id: str) -> str:

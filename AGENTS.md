@@ -7,5 +7,7 @@
 - Frontend (from `frontend/`): `npm run dev` (http://localhost:5173, proxies /api), check: `npx tsc --noEmit`, `npm run build`.
 - Mobile (from `mobile/`): `npx expo start` (Expo SDK 52; check: `npm run typecheck`, `npx expo export --platform android`, `npx expo-doctor`).
   Google sign-in needs a dev/release build (`expo run:android` / EAS), not Expo Go. Mobile strings live in `mobile/src/i18n.ts`.
+- Local standalone APK (from `mobile/`, Windows): `scripts\build-apk.bat <API_URL> <WEB_URL>` builds release APK to `%USERPROFILE%\Desktop\Skillio.apk` with build time embedded. For ngrok forwarding to Vite, use the same HTTPS tunnel URL for both arguments (Vite proxies `/api`); current tunnel: `http://127.0.0.1:4040/api/tunnels`.
+- Admin portal: `VITE_ADMIN_PATH` (default `/control-room`, rebuild frontend after changes); `ADMIN_LOGIN` and `ADMIN_PASSWORD` configure a separate env-only identity. Empty credentials disable login. `ADMIN_EMAIL` no longer grants access; ordinary user tokens and `is_admin` cannot authorize admin APIs.
 - Working copy uses CRLF (`core.autocrlf=true`): scripted text replacements must normalise line endings.
 - All user-facing text: `frontend/src/i18n/ru.ts` and `backend/app/i18n.py` — no hard-coded strings.

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BarChart3, Bell, BookOpen, CornerDownLeft, CreditCard, HelpCircle, LayoutDashboard, LogOut, MessageSquarePlus, Moon, Newspaper, Search,
-  Settings, Shield, Sun, User, Users, X,
+  Settings, Sun, User, Users, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -58,7 +58,6 @@ export default function CommandCenter() {
       { id: "billing", label: p.goBilling, hint: "G B", icon: CreditCard, run: () => go("/app/billing") },
       { id: "settings", label: p.goSettings, hint: ",", icon: Settings, run: () => go("/app/settings") },
     ];
-    if (user?.is_admin) a.push({ id: "admin", label: p.goAdmin, hint: "G A", icon: Shield, run: () => go("/app/admin") });
     a.push(
       { id: "prefs", label: p.notificationPrefs, hint: "", icon: User, run: () => { go("/app/settings"); setTimeout(() => document.getElementById("notification-prefs")?.scrollIntoView({ block: "center" }), 60); } },
       { id: "feedback", label: p.feedback, hint: "", icon: MessageSquarePlus, run: () => { close(); window.dispatchEvent(new Event("nova:feedback")); } },
@@ -97,7 +96,7 @@ export default function CommandCenter() {
       if (k === "n") { window.dispatchEvent(new Event("nova:open-bell")); return; }
       if (k === "c") { nav("/app/changelog"); return; }
       if (k === ",") { nav("/app/settings"); return; }
-      if (prev && ["d", "b", "s", "a"].includes(k)) nav({ d: "/app", b: "/app/billing", s: "/app/settings", a: "/app/admin" }[k]!);
+      if (prev && ["d", "b", "s"].includes(k)) nav({ d: "/app", b: "/app/billing", s: "/app/settings" }[k]!);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -163,7 +162,6 @@ export default function CommandCenter() {
                   [",", p.shortcuts.settings],
                   ["G D", p.shortcuts.goDashboard],
                   ["G B", p.shortcuts.goBilling],
-                  [user?.is_admin ? "G A" : "", p.shortcuts.goAdmin],
                   ["?", p.shortcuts.help],
                   ["Esc", p.shortcuts.close],
                 ].filter(([k]) => k).map(([keys, label]) => (

@@ -32,7 +32,8 @@ async def login(client, email="u@b.com", admin=False, lang="ru"):
         await s.commit()
         uid = u.id
     r = await client.post("/api/auth/verify-email", json={"token": create_email_token(str(uid))})
-    return uid, {"Authorization": "Bearer " + r.json()["access_token"], "Accept-Language": lang}
+    from app.security import create_admin_token
+    return uid, {"Authorization": "Bearer " + (create_admin_token() if admin else r.json()["access_token"]), "Accept-Language": lang}
 
 
 async def test_welcome_and_inbox_flow(client):
@@ -100,6 +101,9 @@ async def test_changelog_publish_and_broadcast(client):
     r = await client.post("/api/admin/changelog", json=entry, headers=admin)
     assert r.status_code == 201 and r.json()["title_ru"] == "Палитра команд"
     eid = r.json()["id"]
+    listed = await client.get("/api/admin/changelog", headers=admin)
+    assert listed.status_code == 200 and listed.json()["total"] == 1
+    assert listed.json()["items"][0]["id"] == eid
 
     assert (await client.get("/api/me/inbox", headers=ru)).json()["changelog"] == 1
     items = (await client.get("/api/changelog", headers=en)).json()["items"]

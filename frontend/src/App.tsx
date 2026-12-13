@@ -5,7 +5,7 @@ import { useAuth } from "./auth";
 import { CookieBanner } from "./components/bits";
 import { useI18n } from "./i18n";
 import Shell from "./components/Shell";
-import Admin from "./pages/Admin";
+import AdminPortal from "./pages/AdminPortal";
 import AuthPage from "./pages/AuthPage";
 import Billing from "./pages/Billing";
 import Changelog from "./pages/Changelog";
@@ -38,7 +38,7 @@ function GuestOnly() {
 
 const TITLES: [RegExp, keyof ReturnType<typeof useI18n>["t"]["titles"]][] = [
   [/^\/$/, "home"], [/^\/login/, "login"], [/^\/register/, "register"], [/^\/(forgot|reset)-password/, "reset"],
-  [/^\/app\/settings/, "settings"], [/^\/app\/billing/, "billing"], [/^\/app\/changelog/, "changelog"], [/^\/app\/admin/, "admin"],
+  [/^\/app\/settings/, "settings"], [/^\/app\/billing/, "billing"], [/^\/app\/changelog/, "changelog"],
   [/^\/app\/subjects/, "subject"], [/^\/app\/train/, "train"], [/^\/app\/exams/, "exam"], [/^\/app\/stats/, "stats"],
   [/^\/(app\/)?family/, "family"], [/^\/app/, "app"], [/^\/legal/, "legal"],
 ];
@@ -48,7 +48,7 @@ export default function App() {
   const { t } = useI18n();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [loc.pathname]);
   useEffect(() => {
-    const key = TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? "verify";
+    const key = loc.pathname === (import.meta.env.VITE_ADMIN_PATH || "/control-room") ? "admin" : TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? "verify";
     document.title = `${t.titles[key]} — Skillio`;
   }, [loc.pathname, t]);
   return (
@@ -59,6 +59,7 @@ export default function App() {
         <motion.div key={loc.pathname.split("/")[1] + (loc.pathname.startsWith("/app") ? "app" : loc.pathname)}
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
           <Routes location={loc}>
+            <Route path={import.meta.env.VITE_ADMIN_PATH || "/control-room"} element={<AdminPortal />} />
             <Route path="/" element={<Landing />} />
             <Route path="/legal/:doc" element={<Legal />} />
             <Route path="/verify-email" element={<VerifyEmail />} />
@@ -80,12 +81,15 @@ export default function App() {
               <Route path="settings" element={<Settings />} />
               <Route path="billing" element={<Billing />} />
               <Route path="changelog" element={<Changelog />} />
-              <Route path="admin" element={<Admin />} />
+
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </motion.div>
       </AnimatePresence>
+      <footer style={{ padding: "12px 20px", textAlign: "center", fontSize: 12, opacity: 0.65 }}>
+        {t.common.version(import.meta.env.VITE_APP_VERSION, import.meta.env.VITE_BUILD_TIME)}
+      </footer>
       <CookieBanner />
     </>
   );

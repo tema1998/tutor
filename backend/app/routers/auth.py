@@ -31,11 +31,6 @@ def _aware(d: datetime | None) -> datetime | None:
     return d if d is None or d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def _is_admin(user: User) -> bool:
-    s = get_settings()
-    return bool(s.admin_email and user.email == s.admin_email.lower())
-
-
 async def _revoke_all(db: AsyncSession, user_id: uuid.UUID) -> None:
     await db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id).values(revoked=True))
 DUMMY_HASH = hash_password("dummy-password-1")
@@ -95,7 +90,6 @@ async def verify_email(data: VerifyIn, request: Request, response: Response, db:
     if not user or not user.is_active or user.email_verified:
         raise HTTPException(400, t("link_invalid"))
     user.email_verified = True
-    user.is_admin = user.is_admin or _is_admin(user)
     await notify(db, user, "welcome", link="/app", ref="welcome")
     return await _issue(db, user, request, response)
 
@@ -207,7 +201,6 @@ async def google(data: GoogleIn, request: Request, response: Response, db: Async
             email=email, google_sub=info["sub"], full_name=info.get("name", ""),
             avatar_url=info.get("picture"), email_verified=True, consent_version=s.terms_version, role=data.role,
         )
-        user.is_admin = _is_admin(user)
         db.add(user)
         await db.flush()
     elif not user.is_active:
@@ -219,7 +212,6 @@ async def google(data: GoogleIn, request: Request, response: Response, db: Async
             await _revoke_all(db, user.id)
         user.google_sub = user.google_sub or info["sub"]
         user.email_verified = True
-        user.is_admin = user.is_admin or _is_admin(user)
         user.avatar_url = user.avatar_url or info.get("picture")
     return await _issue(db, user, request, response)
 

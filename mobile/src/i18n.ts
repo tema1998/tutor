@@ -16,6 +16,7 @@ const WD_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 export const t = {
   common: {
     appName: "Skillio",
+    version: (version: string, build?: string) => `Версия ${version}${build ? ` · сборка ${build}` : ""}`,
     tagline: "Подготовка к ЦТ и ЦЭ",
     noConnection: "Нет соединения с сервером",
     errorStatus: (status: number) => `Ошибка ${status}`,

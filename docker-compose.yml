@@ -13,6 +13,8 @@ x-backend-env: &backend-env
   SMTP_FROM: ${SMTP_FROM:-}
   SMTP_SSL: ${SMTP_SSL:-false}
   ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  ADMIN_LOGIN: ${ADMIN_LOGIN:-}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
   APP_NAME: ${APP_NAME:-Skillio}
   B2_ENDPOINT_URL: ${B2_ENDPOINT_URL:-}
   B2_KEY_ID: ${B2_KEY_ID:-}
@@ -61,7 +63,10 @@ services:
     stop_grace_period: 30s
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_ADMIN_PATH: ${VITE_ADMIN_PATH:-/control-room}
     restart: unless-stopped
     depends_on: [api]
     environment:

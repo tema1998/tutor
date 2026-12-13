@@ -8,6 +8,7 @@ const tasksN = (n: number) => `${n} ${plural(n, "задание", "задани�
 const ru = {
   common: {
     skipLink: "Перейти к содержимому",
+    version: (version: string, build: string) => `Версия ${version} · сборка ${build}`,
     error: "Ошибка",
     errorStatus: (status: number) => `Ошибка ${status}`,
     requestFailed: "Не удалось выполнить запрос",
@@ -406,6 +407,10 @@ const ru = {
     } as Record<string, { tagline: string; features: string[] }>,
   },
   admin: {
+    loginTitle: "Вход администратора",
+    loginLabel: "Логин администратора",
+    loginButton: "Войти",
+    sessionExpired: "Сессия истекла. Войдите снова.",
     eyebrow: "ПАНЕЛЬ УПРАВЛЕНИЯ",
     title: "Администрирование.",
     lead: "Пользователи, контент, активность и доступ — в одном месте.",

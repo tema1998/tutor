@@ -7,6 +7,9 @@ export type User = {
 };
 export type TokenOut = { access_token: string; user: User };
 
+let adminToken: string | null = null;
+export const setAdminToken = (t: string | null) => (adminToken = t);
+
 let accessToken: string | null = null;
 export const setToken = (t: string | null) => (accessToken = t);
 
@@ -31,17 +34,22 @@ export function refreshSession(): Promise<TokenOut | null> {
 }
 
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; blob?: Blob } = {}, retry = true): Promise<T> {
+  const token = path.startsWith("/admin/") ? adminToken : accessToken;
   const r = await fetch("/api" + path, {
     method: opts.method ?? (opts.body || opts.blob ? "POST" : "GET"),
     credentials: "same-origin",
     headers: {
       "Accept-Language": "ru",
       ...(opts.body ? { "Content-Type": "application/json" } : opts.blob ? { "Content-Type": opts.blob.type } : {}),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: opts.blob ?? (opts.body ? JSON.stringify(opts.body) : undefined),
   });
-  if (r.status === 401 && retry && accessToken && !path.startsWith("/auth/")) {
+  if (path.startsWith("/admin/") && (r.status === 401 || r.status === 403)) {
+    setAdminToken(null);
+    window.dispatchEvent(new Event("admin-session-expired"));
+  }
+  if (r.status === 401 && retry && accessToken && !path.startsWith("/auth/") && !path.startsWith("/admin")) {
     const s = await refreshSession();
     if (s) { setToken(s.access_token); return api<T>(path, opts, false); }
   }

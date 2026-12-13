@@ -16,6 +16,8 @@ if "%EXPO_PUBLIC_API_URL%"=="" set "EXPO_PUBLIC_API_URL=http://10.0.2.2:8000"
 set "EXPO_PUBLIC_WEB_URL=%~2"
 if "%EXPO_PUBLIC_WEB_URL%"=="" set "EXPO_PUBLIC_WEB_URL=http://10.0.2.2:5173"
 
+for /f "delims=" %%i in ('powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm') + ' UTC'"') do set "EXPO_PUBLIC_BUILD_TIME=%%i"
+
 echo === Skillio APK build ===
 echo API: %EXPO_PUBLIC_API_URL%
 echo Web: %EXPO_PUBLIC_WEB_URL%

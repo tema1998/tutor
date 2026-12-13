@@ -169,13 +169,14 @@ async def _login(client, email, admin=False):
         await s.commit()
         uid = str(u.id)
     r = await client.post("/api/auth/verify-email", json={"token": create_email_token(uid)})
-    return uid, {"Authorization": "Bearer " + r.json()["access_token"]}
+    from app.security import create_admin_token
+    return uid, {"Authorization": "Bearer " + (create_admin_token() if admin else r.json()["access_token"])}
 
 
 async def test_admin_access_and_actions(client):
     _, user_h = await _login(client, "u@b.com")
     admin_id, admin_h = await _login(client, "admin@b.com", admin=True)
-    assert (await client.get("/api/admin/stats")).status_code == 401
+    assert (await client.get("/api/admin/stats")).status_code == 403
     assert (await client.get("/api/admin/stats", headers=user_h)).status_code == 403
 
     st = (await client.get("/api/admin/stats", headers=admin_h)).json()
@@ -185,13 +186,37 @@ async def test_admin_access_and_actions(client):
     assert lst["total"] == 1
     uid = lst["items"][0]["id"]
 
-    assert (await client.patch(f"/api/admin/users/{admin_id}", json={"is_active": False}, headers=admin_h)).status_code == 400
+    assert (await client.patch(f"/api/admin/users/{admin_id}", json={"is_admin": True}, headers=admin_h)).status_code == 400
     r = await client.patch(f"/api/admin/users/{uid}", json={"is_active": False}, headers=admin_h)
     assert r.status_code == 200 and r.json()["is_active"] is False
     assert (await client.get("/api/me", headers=user_h)).status_code == 401
 
     assert (await client.delete(f"/api/admin/users/{uid}", headers=admin_h)).status_code == 204
     assert (await client.get("/api/admin/users", headers=admin_h)).json()["total"] == 1
+
+
+async def test_separate_admin_session(client, monkeypatch):
+    from app.security import create_access_token, create_admin_token, decode_admin_token
+
+    uid, _ = await _login(client, "legacy@b.com", admin=True)
+    ordinary = {"Authorization": "Bearer " + create_access_token(uid)}
+    assert (await client.get("/api/admin/stats", headers=ordinary)).status_code == 403
+    assert (await client.post("/api/admin-auth/login", json={"login": "test-admin", "password": "bad"})).status_code == 401
+    r = await client.post("/api/admin-auth/login", json={"login": "test-admin", "password": "test-admin-password-123"})
+    assert r.status_code == 200
+    token = r.json()["access_token"]
+    h = {"Authorization": "Bearer " + token}
+    assert (await client.get("/api/admin/stats", headers=h)).status_code == 200
+    assert (await client.get("/api/me", headers=h)).status_code == 401
+    assert (await client.post("/api/admin-auth/session")).json()["access_token"] == token
+    assert (await client.post("/api/admin-auth/logout")).status_code == 204
+    assert (await client.post("/api/admin-auth/session")).status_code == 401
+    monkeypatch.setattr(get_settings(), "admin_password", "changed-password-123")
+    assert not decode_admin_token(token)
+    assert decode_admin_token(create_admin_token())
+    monkeypatch.setattr(get_settings(), "admin_password", "")
+    assert not decode_admin_token(token)
+    assert (await client.post("/api/admin-auth/login", json={"login": "test-admin", "password": "test-admin-password-123"})).status_code == 401
 
 
 async def test_feedback_flow(client):
@@ -336,13 +361,12 @@ async def test_google_unverified_email_rejected(client, monkeypatch):
     assert (await client.post("/api/auth/google", json={"credential": "good", "accept_terms": True})).status_code == 401
 
 
-async def test_dev_auth_bypass(client, monkeypatch):
-    """DEV_AUTH_EMAIL logs every request in as an existing account (dev only)."""
+async def test_dev_auth_env_does_not_bypass_login(client, monkeypatch):
     await _verified_user(client)
-    s = get_settings()
-    assert (await client.get("/api/me")).status_code == 401
-    monkeypatch.setattr(s, "dev_auth_email", "a@b.com")
-    r = await client.get("/api/me")
-    assert r.status_code == 200 and r.json()["email"] == "a@b.com"
-    monkeypatch.setattr(s, "dev_auth_email", "nobody@b.com")
-    assert (await client.get("/api/me")).status_code == 401
+    monkeypatch.setenv("DEV_AUTH_EMAIL", "a@b.com")
+    get_settings.cache_clear()
+    try:
+        assert (await client.get("/api/me")).status_code == 401
+        assert (await client.get("/api/me", headers={"Authorization": "Bearer invalid"})).status_code == 401
+    finally:
+        get_settings.cache_clear()
