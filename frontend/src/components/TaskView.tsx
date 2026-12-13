@@ -30,6 +30,7 @@ export function TaskView({ task, value, onChange, correct, number }: Props) {
         {number != null && <span className="task-num mono">{task.part}{number}</span>}
         <span className="badge">{l.part(task.part)}</span>
         {task.topic && <span className="muted">{task.topic}</span>}
+        <DifficultyMeter value={task.difficulty} />
         <span className="muted task-points">{l.points(task.points)}</span>
       </div>
       <div className="task-text"><MathText text={task.text} /></div>
@@ -60,6 +61,17 @@ export function TaskView({ task, value, onChange, correct, number }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Difficulty scale: a green→red bar with a marker for 1 (easy) … 3 (hard). */
+export function DifficultyMeter({ value }: { value: number }) {
+  const { t } = useI18n();
+  const v = Math.min(3, Math.max(1, value));
+  return (
+    <span className="diff-meter" role="img" aria-label={t.content.difficulties[v]} title={t.content.difficulties[v]}>
+      <i style={{ left: `${((v * 2 - 1) / 6) * 100}%` }} />
+    </span>
   );
 }
 

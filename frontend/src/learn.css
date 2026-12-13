@@ -84,6 +84,18 @@
 .task-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; }
 .task-num { font-size: 13px; color: var(--a2); font-weight: 600; }
 .task-points { margin-left: auto; }
+.diff-meter { position: relative; width: 64px; height: 7px; border-radius: 4px; flex: none; background: linear-gradient(90deg, #38a169, #d69e2e 50%, #dd3a3a); opacity: .9; }
+.diff-meter i { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line); transform: translate(-50%, -50%); }
+.csv-drop { display: grid; place-items: center; gap: 10px; padding: 48px 20px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; text-align: center; color: var(--muted); }
+.csv-drop:hover { border-color: var(--a1); }
+.csv-row { padding: 16px 0; border-top: 1px solid var(--line); }
+.csv-row.bad { border-left: 3px solid #dd3a3a; padding-left: 12px; }
+.csv-row.ok { border-left: 3px solid #38a169; padding-left: 12px; }
+.csv-row-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.csv-row-head .diff-meter { margin-right: auto; }
+.csv-num { width: 64px; }
+.csv-err { color: #dd3a3a; font-size: 12px; margin: 4px 0 8px; }
+.csv-ok { color: #38a169; font-size: 12px; margin: 4px 0 8px; }
 .task-text { font-size: 17px; line-height: 1.65; }
 .task-img { max-width: 100%; max-height: 360px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .options { display: grid; gap: 9px; }
@@ -189,7 +201,8 @@
 
 /* admin content */
 .content-bar { justify-content: space-between; margin-bottom: 10px; }
-.content-stats { font-size: 11px; margin-bottom: 16px; }
+.content-stats { font-size: 11px; margin-bottom: 16px; align-items: center; }
+.seg button.off { opacity: .55; }
 .content-filters { flex-wrap: wrap; justify-content: flex-start; }
 .content-filters .admin-search input { width: 180px; }
 .content-filters .btn { margin-left: auto; }

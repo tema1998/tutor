@@ -10,7 +10,7 @@ from ..db import get_db
 from ..deps import current_user, own_student
 from ..edu_schemas import ExamAnswerIn, ExamHistoryItem, ExamSessionOut, VariantOut
 from ..i18n import t
-from ..models import ExamSession, ExamVariant, Task, User, now
+from ..models import ExamSession, ExamVariant, Subject, Task, User, now
 from ..ratelimit import rate_limit
 
 router = APIRouter(prefix="/exams", tags=["exams"], dependencies=[Depends(rate_limit(240))])
@@ -43,7 +43,8 @@ async def _out(db: AsyncSession, s: ExamSession) -> ExamSessionOut:
 
 @router.get("", response_model=list[VariantOut])
 async def variants(subject: str | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    q = select(ExamVariant).where(ExamVariant.is_published.is_(True))
+    q = select(ExamVariant).join(Subject, Subject.id == ExamVariant.subject_id).where(
+        ExamVariant.is_published.is_(True), Subject.is_active.is_(True))
     if subject:
         q = q.where(ExamVariant.subject_id == subject)
     rows = (await db.scalars(q.order_by(ExamVariant.created_at.desc()))).all()
@@ -65,7 +66,7 @@ async def variants(subject: str | None = None, user: User = Depends(current_user
 @router.post("/{vid}/start", response_model=ExamSessionOut, dependencies=[Depends(rate_limit(20))])
 async def start(vid: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     v = await db.get(ExamVariant, vid)
-    if not v or not v.is_published:
+    if not v or not v.is_published or not (s := await db.get(Subject, v.subject_id)) or not s.is_active:
         raise HTTPException(404, t("variant_not_found"))
     running = (await db.scalars(select(ExamSession).where(
         ExamSession.user_id == user.id, ExamSession.variant_id == vid, ExamSession.finished_at.is_(None)))).all()

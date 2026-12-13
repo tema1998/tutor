@@ -1,21 +1,28 @@
 """Content management for admins: subjects, topics, the task bank and mock CT variants."""
 import random
+import re
 import uuid
 from collections import defaultdict
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse
+from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import storage
 from ..db import get_db
 from ..deps import require_admin
 from ..edu_schemas import (
-    SubjectAdminOut, SubjectIn, SubjectPatch, TaskAdminOut, TaskIn, TaskListOut, TopicAdminOut, TopicIn, TopicPatch,
-    VariantAdminOut, VariantGenerateIn, VariantIn, VariantPatch,
+    ImageFetchIn, SubjectAdminOut, SubjectIn, SubjectPatch, TaskAdminOut, TaskImportIn, TaskImportResult,
+    TaskIn, TaskListOut, TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut, VariantGenerateIn, VariantIn,
+    VariantPatch,
 )
 from ..i18n import t
 from ..models import ExamSession, ExamVariant, Subject, Task, Topic
 from ..ratelimit import rate_limit
+from .users import _image_type
 
 router = APIRouter(
     prefix="/admin/content", tags=["admin"], dependencies=[Depends(require_admin), Depends(rate_limit(300))]
@@ -173,7 +180,87 @@ async def delete_task(tid: uuid.UUID, db: AsyncSession = Depends(get_db)):
     await db.commit()
 
 
+# ---- CSV import ----
+
+_NUM = re.compile(r"^([AB])(\d{1,2})$", re.IGNORECASE)
+# typical CT length per part — difficulty grows with the task number inside its part
+_PART_LEN = {"A": 18, "B": 12}
+_IMG_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+_MAX_IMG = 5 * 1024 * 1024
+
+
+def _difficulty(part: str, n: int) -> int:
+    third = _PART_LEN[part] / 3
+    return 1 if n <= third else 2 if n <= 2 * third else 3
+
+
+@router.post("/tasks/import", response_model=list[TaskImportResult])
+async def import_tasks(data: TaskImportIn, db: AsyncSession = Depends(get_db)):
+    """Bulk-create tasks. Topics are matched by title (created when missing); each row commits independently."""
+    await _get(db, Subject, data.subject_id, "subject_not_found")
+    known = {x.title.strip().lower(): x for x in await db.scalars(select(Topic).where(Topic.subject_id == data.subject_id))}
+    results: list[TaskImportResult] = []
+    for i, row in enumerate(data.items):
+        try:
+            m = _NUM.match(row.number)
+            if not m or not int(m.group(2)):
+                raise HTTPException(400, t("task_bad_number"))
+            part, n = m.group(1).upper(), int(m.group(2))
+            topic_id = None
+            key = row.topic.lower()
+            if key:
+                topic = known.get(key)
+                if not topic:
+                    topic = Topic(subject_id=data.subject_id, title=row.topic[:200],
+                                  position=max((x.position for x in known.values()), default=0) + 1)
+                    db.add(topic)
+                    await db.flush()
+                    known[key] = topic
+                topic_id = topic.id
+            task_in = TaskIn(subject_id=data.subject_id, topic_id=topic_id, part=part, kind=row.kind, text=row.text,
+                             image_url=row.image_url, options=row.options, answer=row.answer, solution=row.solution,
+                             difficulty=_difficulty(part, n), points=row.points, source=row.source,
+                             is_published=row.is_published)
+            x = Task(**task_in.model_dump())
+            db.add(x)
+            await db.commit()
+            results.append(TaskImportResult(index=i, number=row.number, ok=True, id=x.id, topic_id=topic_id))
+        except HTTPException as e:
+            await db.rollback()
+            results.append(TaskImportResult(index=i, number=row.number, ok=False, error=str(e.detail)))
+        except ValidationError as e:
+            await db.rollback()
+            msg = e.errors()[0].get("msg", "").replace("Value error, ", "")
+            results.append(TaskImportResult(index=i, number=row.number, ok=False, error=msg))
+    return results
+
+
+@router.post("/tasks/import-image")
+async def import_image(data: ImageFetchIn):
+    """Download an external image and re-upload it to B2 so tasks never depend on third-party hosts."""
+    if not storage.enabled():
+        raise HTTPException(503, t("storage_disabled"))
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+            r = await c.get(data.url)
+            r.raise_for_status()
+    except Exception:
+        raise HTTPException(502, t("image_fetch_failed"))
+    if len(r.content) > _MAX_IMG:
+        raise HTTPException(413, t("file_too_large"))
+    ctype = _image_type(r.content)
+    if not ctype:
+        raise HTTPException(400, t("unsupported_image"))
+    key = f"task-images/{uuid.uuid4().hex}.{_IMG_EXT[ctype]}"
+    try:
+        await storage.put(key, r.content, ctype)
+    except Exception:
+        raise HTTPException(502, t("storage_failed"))
+    return {"url": f"/api/task-images/{key}"}
+
+
 # ---- variants ----
+
 
 async def _variant_out(db: AsyncSession, v: ExamVariant) -> VariantAdminOut:
     sessions = await db.scalar(select(func.count()).select_from(ExamSession).where(ExamSession.variant_id == v.id)) or 0
@@ -259,3 +346,16 @@ async def generate_variant(data: VariantGenerateIn, db: AsyncSession = Depends(g
     db.add(v)
     await db.commit()
     return await _variant_out(db, v)
+
+
+# ---- task images (public): stable /api/task-images/* URLs redirect to a presigned B2 URL ----
+
+public = APIRouter(tags=["content"], dependencies=[Depends(rate_limit(300))])
+
+
+@public.get("/task-images/{name}")
+async def task_image(name: str):
+    if not storage.enabled() or not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", name):
+        raise HTTPException(404)
+    url = await storage.presigned_url(f"task-images/{name}", expires=3600)
+    return RedirectResponse(url, 302, headers={"Cache-Control": "private, max-age=300"})

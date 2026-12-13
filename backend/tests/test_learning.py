@@ -82,6 +82,33 @@ async def test_admin_task_validation_and_access(client):
     assert (await client.get(f"/api/admin/content/tasks/{ids[0]}", headers=admin)).json()["topic_id"] is None
 
 
+async def test_tasks_import(client):
+    _, admin = await login(client, "admin@b.com", admin=True)
+    await setup_content(client, admin, 0, 0)  # subject "math" + topic "Арифметика"
+    rows = [
+        {"number": "A1", "topic": "Арифметика", "kind": "single", "text": "2+2?", "options": ["3", "4"], "answer": ["1"], "is_published": True},
+        {"number": "B9", "topic": "Новая тема", "kind": "short", "text": "log2 32?", "answer": ["5"]},
+        {"number": "A15", "topic": "", "kind": "single", "text": "hard", "options": ["a", "b"], "answer": ["0"]},
+        {"number": "X7", "topic": "", "kind": "single", "text": "bad", "options": ["a", "b"], "answer": ["0"]},
+    ]
+    r = await client.post("/api/admin/content/tasks/import", json={"subject_id": "math", "items": rows}, headers=admin)
+    assert r.status_code == 200
+    res = r.json()
+    assert [x["ok"] for x in res] == [True, True, True, False]
+    assert res[3]["error"]
+    got = (await client.get("/api/admin/content/tasks?subject_id=math&limit=10", headers=admin)).json()["items"]
+    by_text = {x["text"]: x for x in got}
+    assert by_text["2+2?"]["difficulty"] == 1 and by_text["hard"]["difficulty"] == 3 and by_text["log2 32?"]["difficulty"] == 3
+    topics = {x["title"]: x["id"] for x in (await client.get("/api/admin/content/topics?subject_id=math", headers=admin)).json()}
+    assert "Новая тема" in topics
+    assert by_text["log2 32?"]["topic_id"] == topics["Новая тема"]
+    assert by_text["2+2?"]["topic_id"] is not None and by_text["hard"]["topic_id"] is None
+    # repeated import reuses the topic instead of duplicating it
+    await client.post("/api/admin/content/tasks/import", json={"subject_id": "math", "items": [rows[1]]}, headers=admin)
+    again = (await client.get("/api/admin/content/topics?subject_id=math", headers=admin)).json()
+    assert [x["title"] for x in again].count("Новая тема") == 1
+
+
 async def test_trainer_flow_limits_and_ai(client):
     _, admin = await login(client, "admin@b.com", admin=True)
     _, h = await login(client)

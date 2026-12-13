@@ -49,7 +49,8 @@ async def next_task(
     subject: str, topic: uuid.UUID | None = None, exclude: uuid.UUID | None = None,
     user: User = Depends(current_user), db: AsyncSession = Depends(get_db),
 ):
-    if not await db.get(Subject, subject):
+    subj = await db.get(Subject, subject)
+    if not subj or not subj.is_active:
         raise HTTPException(404, t("subject_not_found"))
     q = await edu.quota(db, user, "daily_tasks")
     if q.left == 0:

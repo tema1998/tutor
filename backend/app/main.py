@@ -59,6 +59,7 @@ app.include_router(family.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
 app.include_router(exams.router, prefix="/api")
 app.include_router(admin_content.router, prefix="/api")
+app.include_router(admin_content.public, prefix="/api")
 
 
 @app.get("/api/health", tags=["meta"])

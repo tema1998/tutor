@@ -1,11 +1,12 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, Plus, Save, Search, Shuffle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, FileUp, Plus, Save, Search, Shuffle, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Field } from "../components/bits";
 import { MathText } from "../components/MathText";
 import { Solution, TaskView } from "../components/TaskView";
 import { useI18n } from "../i18n";
+import ImportCsv from "./ImportCsv";
 import { useToast } from "../toast";
 
 type SubjectA = { id: string; name: string; position: number; exam_minutes: number; is_active: boolean; tasks: number; published: number; variants: number };
@@ -32,6 +33,7 @@ export default function AdminContent() {
   const { t } = useI18n();
   const c = t.content;
   const fail = useFail();
+  const toast = useToast();
   const [subjects, setSubjects] = useState<SubjectA[]>([]);
   const [subject, setSubject] = useState("");
   const [topics, setTopics] = useState<TopicA[]>([]);
@@ -41,18 +43,33 @@ export default function AdminContent() {
   useEffect(() => { loadSubjects(); }, [loadSubjects]);
   useEffect(() => { loadTopics(); }, [loadTopics]);
   const subj = subjects.find((s) => s.id === subject);
+  const toggleSubject = async (s: SubjectA) => {
+    try {
+      await api(`/admin/content/subjects/${s.id}`, { method: "PATCH", body: { is_active: !s.is_active } });
+      toast(c.subjectToggled(s.name, !s.is_active));
+      loadSubjects();
+    } catch (e) { fail(e); }
+  };
 
   return (
     <div className="content-admin">
       <div className="row content-bar">
         <div className="seg" role="tablist" aria-label={c.subject}>
-          {subjects.map((s) => <button key={s.id} role="tab" aria-selected={s.id === subject} className={s.id === subject ? "active" : ""} onClick={() => setSubject(s.id)}>{s.name}</button>)}
+          {subjects.map((s) => <button key={s.id} role="tab" aria-selected={s.id === subject} className={`${s.id === subject ? "active" : ""}${s.is_active ? "" : " off"}`} onClick={() => setSubject(s.id)}>{s.name}</button>)}
         </div>
         <div className="seg" role="tablist">
           {(["tasks", "variants", "topics"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{c[k]}</button>)}
         </div>
       </div>
-      {subj && <p className="muted content-stats">{c.stats(subj.tasks, subj.published, subj.variants)}</p>}
+      {subj && (
+        <div className="row content-stats">
+          <p className="muted">{c.stats(subj.tasks, subj.published, subj.variants)}</p>
+          <button className={`btn sm ${subj.is_active ? "ghost" : "primary"}`} onClick={() => toggleSubject(subj)}>
+            {subj.is_active ? c.disableSubject : c.enableSubject}
+          </button>
+          <span className={`badge${subj.is_active ? " ok" : ""}`}>{subj.is_active ? c.subjectOn : c.subjectOff}</span>
+        </div>
+      )}
       {subject && tab === "tasks" && <Tasks key={subject} subject={subject} topics={topics} onChange={() => { loadSubjects(); loadTopics(); }} />}
       {subject && tab === "variants" && <Variants key={subject} subject={subject} minutes={subj?.exam_minutes ?? 120} onChange={loadSubjects} />}
       {subj && tab === "topics" && <Topics key={subject} subject={subj} topics={topics} onChange={() => { loadSubjects(); loadTopics(); }} />}
@@ -70,6 +87,7 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
   const [items, setItems] = useState<TaskA[]>([]);
   const [total, setTotal] = useState(0);
   const [editing, setEditing] = useState<TaskA | Omit<TaskA, "id"> | null>(null);
+  const [importing, setImporting] = useState(false);
   const load = useCallback(() => {
     const qs = new URLSearchParams({ subject_id: subject, limit: String(PAGE), offset: String(page * PAGE), q: query });
     if (filter.topic === "none") qs.set("no_topic", "true"); else if (filter.topic) qs.set("topic_id", filter.topic);
@@ -82,6 +100,7 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
   const topicName = Object.fromEntries(topics.map((x) => [x.id, x.title]));
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
+  if (importing) return <ImportCsv subject={subject} topics={topics} onClose={(changed) => { setImporting(false); if (changed) { load(); onChange(); } }} />;
   if (editing) return <TaskEditor task={editing} topics={topics} onClose={(changed) => { setEditing(null); if (changed) { load(); onChange(); } }} />;
   return (
     <section className="glass panel">
@@ -97,6 +116,7 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
         <select className="select" value={filter.status} onChange={(e) => { setPage(0); setFilter({ ...filter, status: e.target.value }); }}>
           <option value="">{c.anyStatus}</option><option value="published">{c.published}</option><option value="draft">{c.draft}</option>
         </select>
+        <button className="btn sm ghost" onClick={() => setImporting(true)}><FileUp size={15} /> {c.importCsv}</button>
         <button className="btn sm primary" onClick={() => setEditing(blank(subject, filter.topic && filter.topic !== "none" ? filter.topic : null))}><Plus size={15} /> {c.newTask}</button>
       </div>
       <div className="table-wrap">

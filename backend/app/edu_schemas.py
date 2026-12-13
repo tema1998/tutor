@@ -361,6 +361,44 @@ class TaskListOut(BaseModel):
     total: int
 
 
+class TaskImportRow(BaseModel):
+    """One CSV row: `number` (A1..A99 / B1..B99) sets part and difficulty; `topic` is a title, created if missing."""
+    number: str = Field(min_length=1, max_length=10)
+    topic: str = Field("", max_length=200)
+    kind: Kind = "single"
+    text: str = Field(min_length=1, max_length=10000)
+    image_url: str = Field("", max_length=500)
+    options: list[str] = Field(default_factory=list, max_length=10)
+    answer: list[str] = Field(default_factory=list, max_length=10)
+    solution: str = Field("", max_length=20000)
+    points: int = Field(1, ge=1, le=10)
+    source: str = Field("", max_length=200)
+    is_published: bool = False
+
+    @field_validator("number", "topic", "text", "image_url", "solution", "source")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+
+class TaskImportIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    items: list[TaskImportRow] = Field(min_length=1, max_length=200)
+
+
+class TaskImportResult(BaseModel):
+    index: int
+    number: str
+    ok: bool
+    id: uuid.UUID | None = None
+    topic_id: uuid.UUID | None = None
+    error: str = ""
+
+
+class ImageFetchIn(BaseModel):
+    url: str = Field(min_length=8, max_length=1000)
+
+
 class VariantIn(BaseModel):
     subject_id: str = Field(max_length=30)
     title: str = Field(min_length=1, max_length=200)
