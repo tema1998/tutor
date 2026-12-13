@@ -103,7 +103,8 @@ svg { flex-shrink: 0; }
 .auth-footer { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 11px; padding: 14px 0; }
 .auth-footer a { color: var(--muted); }
 .auth-step { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-.auth-step span { color: var(--a2); }
+.auth-step span { color: var(--a2); display: inline-flex; align-items: center; }
+.form-error { color: var(--danger); font-size: 12px; margin-bottom: 4px; }
 
 /* landing */
 .landing { max-width: 1440px; margin: 0 auto; padding: 0 64px; }

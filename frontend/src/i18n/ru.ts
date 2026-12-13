@@ -408,6 +408,7 @@ const ru = {
   },
   admin: {
     loginTitle: "Вход администратора",
+    loginLead: "Доступ только для команды Skillio.",
     loginLabel: "Логин администратора",
     loginButton: "Войти",
     sessionExpired: "Сессия истекла. Войдите снова.",
