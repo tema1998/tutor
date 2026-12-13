@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
+import { Feather } from "@expo/vector-icons";
 import { SpaceGrotesk_600SemiBold } from "@expo-google-fonts/space-grotesk";
 import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -90,7 +91,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_600SemiBold });
+  const [fontsLoaded, fontError] = useFonts({ ...Feather.font, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_600SemiBold });
   return (
     <SafeAreaProvider>
       <ThemeProvider>
