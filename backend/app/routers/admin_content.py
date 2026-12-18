@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
@@ -254,6 +254,27 @@ async def import_image(data: ImageFetchIn):
     key = f"task-images/{uuid.uuid4().hex}.{_IMG_EXT[ctype]}"
     try:
         await storage.put(key, r.content, ctype)
+    except Exception:
+        raise HTTPException(502, t("storage_failed"))
+    return {"url": f"/api/task-images/{key}"}
+
+
+@router.post("/tasks/upload-image")
+async def upload_image(request: Request):
+    """Direct file upload (paste / drag-and-drop): same storage as images fetched by URL."""
+    if not storage.enabled():
+        raise HTTPException(503, t("storage_disabled"))
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > _MAX_IMG:
+            raise HTTPException(413, t("file_too_large"))
+    ctype = _image_type(data)
+    if not ctype:
+        raise HTTPException(400, t("unsupported_image"))
+    key = f"task-images/{uuid.uuid4().hex}.{_IMG_EXT[ctype]}"
+    try:
+        await storage.put(key, data, ctype)
     except Exception:
         raise HTTPException(502, t("storage_failed"))
     return {"url": f"/api/task-images/{key}"}

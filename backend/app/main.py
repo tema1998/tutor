@@ -19,7 +19,8 @@ app = FastAPI(
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     try:
-        limit = s.max_avatar_bytes + 1024 if request.url.path == "/api/me/avatar" else s.max_body_bytes
+        big = request.url.path in ("/api/me/avatar", "/api/admin/content/tasks/upload-image")
+        limit = (5 * 1024 * 1024 if "upload-image" in request.url.path else s.max_avatar_bytes) + 1024 if big else s.max_body_bytes
         too_big = int(request.headers.get("content-length", 0)) > limit
     except ValueError:
         too_big = True

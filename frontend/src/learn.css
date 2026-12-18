@@ -96,6 +96,9 @@
 .csv-num { width: 64px; }
 .csv-err { color: #dd3a3a; font-size: 12px; margin: 4px 0 8px; }
 .csv-ok { color: #38a169; font-size: 12px; margin: 4px 0 8px; }
+.img-input { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.img-input.over { border-color: var(--a1); background: color-mix(in srgb, var(--a1) 8%, transparent); }
+.img-thumb { max-width: 220px; max-height: 120px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
 .task-text { font-size: 17px; line-height: 1.65; }
 .task-img { max-width: 100%; max-height: 360px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .options { display: grid; gap: 9px; }

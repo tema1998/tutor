@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, FileUp, Plus, Save,
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Field } from "../components/bits";
+import { ImageInput } from "../components/ImageInput";
 import { MathText } from "../components/MathText";
 import { Solution, TaskView } from "../components/TaskView";
 import { useI18n } from "../i18n";
@@ -197,7 +198,9 @@ function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">
         </div>
         <label className="field-label">{c.text}<textarea className="text-area" rows={5} required maxLength={10000} value={f.text} onChange={(e) => set("text", e.target.value)} /></label>
         <small className="muted">{c.textHint}</small>
-        <Field label={c.imageUrl} maxLength={500} value={f.image_url} onChange={(e) => set("image_url", e.target.value)} />
+        <label className="field-label">{c.imageUrl}
+          <ImageInput value={f.image_url} onChange={(url) => set("image_url", url)} />
+        </label>
         {f.kind === "short" ? (
           <Field label={c.answers} required maxLength={500} value={shortText} onChange={(e) => setShortText(e.target.value)} />
         ) : (

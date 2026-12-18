@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { useToast } from "../toast";
+import { ImageInput } from "../components/ImageInput";
 import { DifficultyMeter, Solution, TaskView } from "../components/TaskView";
 
 type TopicA = { id: string; subject_id: string; title: string; position: number; tasks: number };
@@ -195,12 +196,9 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
                       <textarea className="text-area" rows={3} required maxLength={10000} value={r.text} onChange={(e) => patch(i, { text: e.target.value })} />
                     </label>
                     <label className="field-label">{c.imageUrl}
-                      <span className="row">
-                        <input className="select grow" value={r.image_url} maxLength={500} onChange={(e) => patch(i, { image_url: e.target.value, img: /^https?:\/\//i.test(e.target.value) ? "loading" : "idle" })} />
-                        {r.img === "loading" && <Loader2 size={15} className="spin" />}
-                        {r.img === "done" && <span className="badge ok">B2</span>}
-                        {r.img === "err" && <span className="badge">{c.imgErr}</span>}
-                      </span>
+                      <ImageInput value={r.image_url} onChange={(url) => patch(i, { image_url: url, img: url ? "done" : "idle" })} />
+                      {r.img === "loading" && <small className="muted"><Loader2 size={11} className="spin" /> {c.imgLoading}</small>}
+                      {r.img === "err" && <small className="csv-err">{c.imgErr}</small>}
                     </label>
                     {isShort ? (
                       <label className="field-label">{c.answers}
