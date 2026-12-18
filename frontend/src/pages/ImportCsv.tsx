@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Download, Eye, FileUp, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import { Download, Eye, FileUp, Loader2, Plus, Sparkles, Trash2, Undo2, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
@@ -14,7 +14,19 @@ export type Row = {
   number: string; topic: string; kind: Kind; text: string; image_url: string;
   options: string[]; answer: string[]; solution: string; points: number; source: string; is_published: boolean;
   img: "idle" | "loading" | "done" | "err"; preview: boolean; result?: { ok: boolean; error: string };
+  ai?: "loading" | "err"; aiInfo?: AiInfo; orig?: Pick<Row, AiField>;
 };
+
+type AiStatus = "ok" | "mismatch" | "unchecked";
+type AiImage = "none" | "keep" | "plot" | "manual";
+type AiInfo = {
+  status: AiStatus; claimed: string; computed: string; solver: string; notes: string[]; changes: string;
+  image_strategy: AiImage; image_note: string; option_notes: string[];
+};
+type AiOut = AiInfo & { kind: Kind; text: string; options: string[]; answer: string[]; solution: string; image_url: string };
+type AiField = "kind" | "text" | "image_url" | "options" | "answer" | "solution" | "source" | "img";
+const AI_FIELDS: AiField[] = ["kind", "text", "image_url", "options", "answer", "solution", "source", "img"];
+const pick = (r: Row) => Object.fromEntries(AI_FIELDS.map((k) => [k, r[k]])) as Pick<Row, AiField>;
 
 const PART_LEN: Record<string, number> = { A: 18, B: 12 };
 export const rowDifficulty = (number: string) => {
@@ -73,7 +85,46 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
   const [rows, setRows] = useState<Row[] | null>(null);
   const [newTopic, setNewTopic] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState("");
+  const [aiAll, setAiAll] = useState(false);
   const patch = (i: number, p: Partial<Row>) => setRows((rs) => rs?.map((r, j) => (j === i ? { ...r, ...p } : r)) ?? rs);
+
+  // AI: turn a borrowed task into an independent one (new plot and numbers, verified answer, redrawn graph)
+  const rewrite = async (i: number, r: Row) => {
+    patch(i, { ai: "loading" });
+    try {
+      const isShort = r.kind === "short" || rowPart(r.number) === "B";
+      const res = await api<AiOut>("/admin/content/tasks/ai-rewrite", { body: {
+        subject_id: subject, topic: r.topic === "__new" ? "" : r.topic, part: rowPart(r.number), kind: isShort ? "short" : r.kind,
+        text: r.text, image_url: r.image_url, options: isShort ? [] : r.options, answer: r.answer, solution: r.solution, hint: hint.trim(),
+      } });
+      setRows((rs) => rs?.map((x, j) => (j !== i ? x : {
+        ...x, orig: x.orig ?? pick(x), ai: undefined, aiInfo: res, result: undefined, preview: true,
+        kind: res.kind, text: res.text, options: res.options, answer: res.answer, solution: res.solution,
+        image_url: res.image_url, img: res.image_url ? "done" : "idle", source: c.aiSource,
+      })) ?? rs);
+      return true;
+    } catch (e) {
+      patch(i, { ai: "err" });
+      fail(e);
+      return false;
+    }
+  };
+
+  const rewriteAll = async () => {
+    if (!rows || aiAll) return;
+    setAiAll(true);
+    const queue = rows.map((r, i) => ({ r, i })).filter((x) => !x.r.aiInfo && !x.r.result?.ok);
+    const total = queue.length;
+    let ok = 0;
+    const worker = async () => { for (let x = queue.shift(); x; x = queue.shift()) if (await rewrite(x.i, x.r)) ok++; };
+    await Promise.all([worker(), worker()]);
+    setAiAll(false);
+    toast(c.aiDone(ok, total), ok === total ? "ok" : "err");
+  };
+
+  const undo = (i: number) =>
+    setRows((rs) => rs?.map((x, j) => (j !== i || !x.orig ? x : { ...x, ...x.orig, orig: undefined, aiInfo: undefined, ai: undefined })) ?? rs);
 
   const loadFile = async (f: File) => {
     const parsed = parseCsv(await f.text());
@@ -146,6 +197,13 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
       ) : (
         <>
           <p className="muted">{c.importRows(rows.length)}</p>
+          <div className="ai-bar">
+            <input className="select grow" value={hint} maxLength={500} placeholder={c.aiHint} onChange={(e) => setHint(e.target.value)} />
+            <button type="button" className="btn sm primary" disabled={aiAll || rows.some((r) => r.ai === "loading")} onClick={rewriteAll}>
+              {aiAll ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {c.aiRewriteAll(rows.filter((r) => !r.aiInfo && !r.result?.ok).length)}
+            </button>
+          </div>
+          <small className="muted">{c.aiAbout}</small>
           {rows.map((r, i) => {
             const d = rowDifficulty(r.number);
             const part = rowPart(r.number);
@@ -155,9 +213,28 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
                 <div className="csv-row-head">
                   <input className="select csv-num mono" value={r.number} maxLength={3} onChange={(e) => patch(i, { number: e.target.value.toUpperCase() })} />
                   {d > 0 && <DifficultyMeter value={d} />}
+                  <button type="button" className="btn sm ghost" disabled={r.ai === "loading" || aiAll} onClick={() => rewrite(i, r)}>
+                    {r.ai === "loading" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {r.aiInfo ? c.aiAgain : c.aiRewrite}
+                  </button>
+                  {r.orig && <button type="button" className="btn sm ghost" disabled={r.ai === "loading"} onClick={() => undo(i)}><Undo2 size={14} /> {c.aiUndo}</button>}
                   <button type="button" className={`btn sm ${r.preview ? "primary" : "ghost"}`} onClick={() => patch(i, { preview: !r.preview })}><Eye size={14} /> {c.preview}</button>
-                  <button type="button" className="icon-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t.common.delete}><Trash2 size={15} /></button>
+                  <button type="button" className="icon-btn" disabled={r.ai === "loading" || aiAll} onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t.common.delete}><Trash2 size={15} /></button>
                 </div>
+                {r.ai === "loading" && <p className="muted"><Loader2 size={12} className="spin" /> {c.aiWorking}</p>}
+                {r.aiInfo && (
+                  <div className={`ai-info ${r.aiInfo.status}`}>
+                    <strong>{c.aiStatus[r.aiInfo.status]}</strong>
+                    <small className="muted">{c.aiCheck(r.aiInfo.claimed, r.aiInfo.computed, r.aiInfo.solver)} · {c.aiImage[r.aiInfo.image_strategy]}</small>
+                    {r.aiInfo.changes && <span>{r.aiInfo.changes}</span>}
+                    {r.aiInfo.notes.map((n, k) => <span key={k} className="csv-err">{n}</span>)}
+                    {r.aiInfo.image_note && <span><b>{c.aiDraw}:</b> {r.aiInfo.image_note}</span>}
+                    {r.aiInfo.option_notes.some(Boolean) && (
+                      <details><summary>{c.aiOptionNotes}</summary>
+                        <ol>{r.aiInfo.option_notes.map((n, k) => <li key={k}>{n}</li>)}</ol>
+                      </details>
+                    )}
+                  </div>
+                )}
                 {r.result && !r.result.ok && <p className="csv-err">{r.result.error}</p>}
                 {r.result?.ok && <p className="csv-ok">{c.importedOk}</p>}
                 {r.preview ? (
@@ -235,7 +312,7 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
             );
           })}
           <div className="row">
-            <button className="btn primary" disabled={busy || rows.some((r) => r.img === "loading")} onClick={submit}>
+            <button className="btn primary" disabled={busy || aiAll || rows.some((r) => r.img === "loading" || r.ai === "loading")} onClick={submit}>
               {busy ? <Loader2 size={15} className="spin" /> : <Upload size={15} />} {c.importSubmit(rows.length)}
             </button>
             <button className="btn ghost" onClick={() => setRows(null)}>{c.csvOther}</button>

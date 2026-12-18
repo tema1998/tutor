@@ -11,3 +11,4 @@
 - Admin portal: `VITE_ADMIN_PATH` (default `/control-room`, rebuild frontend after changes); `ADMIN_LOGIN` and `ADMIN_PASSWORD` configure a separate env-only identity. Empty credentials disable login. `ADMIN_EMAIL` no longer grants access; ordinary user tokens and `is_admin` cannot authorize admin APIs.
 - Working copy uses CRLF (`core.autocrlf=true`): scripted text replacements must normalise line endings.
 - All user-facing text: `frontend/src/i18n/ru.ts` and `backend/app/i18n.py` — no hard-coded strings.
+- AI on Groq: `GROQ_API_KEY` enables task rewriting in the CSV import (`backend/app/ai_tasks.py`, prompts inside); `AI_PROVIDER=groq` for explanations. Tests mock `ai_tasks.groq_chat`.

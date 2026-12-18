@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     bepaid_gateway_url: str = "https://gateway.bepaid.by"
     # AI explanations: "" = demo stub in development, disabled in production (add a provider in app/ai.py)
     ai_provider: str = ""
+    # Groq (OpenAI-compatible): AI_PROVIDER=groq for explanations; the key alone enables AI task rewriting in the admin
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    # cap on completion tokens per call; Groq's free tier allows 8000 tokens/min per request (prompt + this) — use ~5000
+    groq_max_tokens: int = 16000
     max_children: int = 5
 
     @property

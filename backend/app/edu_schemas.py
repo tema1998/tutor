@@ -395,6 +395,38 @@ class TaskImportResult(BaseModel):
     error: str = ""
 
 
+class TaskRewriteIn(BaseModel):
+    """A task as the admin sees it in the import (answers are 0-based option indices or accepted values)."""
+    subject_id: str = Field(max_length=30)
+    topic: str = Field("", max_length=200)
+    part: Part = "A"
+    kind: Kind = "single"
+    text: str = Field(min_length=1, max_length=10000)
+    image_url: str = Field("", max_length=500)
+    options: list[str] = Field(default_factory=list, max_length=10)
+    answer: list[str] = Field(default_factory=list, max_length=10)
+    solution: str = Field("", max_length=20000)
+    hint: str = Field("", max_length=500)
+
+
+class TaskRewriteOut(BaseModel):
+    kind: str
+    text: str
+    options: list[str]
+    answer: list[str]
+    solution: str
+    image_url: str
+    image_strategy: str  # none | keep | plot | manual
+    image_note: str
+    option_notes: list[str]
+    changes: str
+    status: str  # ok | mismatch | unchecked
+    claimed: str
+    computed: str
+    solver: str
+    notes: list[str]
+
+
 class ImageFetchIn(BaseModel):
     url: str = Field(min_length=8, max_length=1000)
 

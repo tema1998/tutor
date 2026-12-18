@@ -4,10 +4,17 @@ To plug in a real model, add a class with `name` and `async explain(req) -> str`
 messages), register it in `_PROVIDERS` and set AI_PROVIDER. Empty AI_PROVIDER = the demo stub in development and
 no AI in production.
 """
+import asyncio
+import logging
+import re
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
+
+import httpx
 
 from .config import get_settings
+
+log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
     "Ты — доброжелательный репетитор Skillio, который готовит школьников Беларуси к централизованному тестированию (ЦТ). "
@@ -71,7 +78,53 @@ class Stub:
         return "\n\n".join(lines)
 
 
-_PROVIDERS: dict[str, type] = {"stub": Stub}
+async def groq_chat(
+    messages: list[dict[str, Any]], *, model: str | None = None, schema: dict | None = None, json_mode: bool = False,
+    reasoning: str | None = "medium", tools: list[dict] | None = None, max_tokens: int = 16000, timeout: float = 180,
+) -> dict[str, Any]:
+    """One chat completion on Groq (OpenAI-compatible). Returns the assistant message dict.
+
+    `schema` = strict structured output (constrained decoding, gpt-oss / qwen); `reasoning` = reasoning_effort for
+    reasoning models (None to omit); `tools` e.g. [{"type": "code_interpreter"}] — built-in Python on gpt-oss.
+    """
+    s = get_settings()
+    body: dict[str, Any] = {"model": model or s.groq_model, "messages": messages,
+                            "max_completion_tokens": min(max_tokens, s.groq_max_tokens)}
+    if reasoning:
+        body["reasoning_effort"] = reasoning
+    if schema:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "strict": True, "schema": schema}}
+    elif json_mode:
+        body["response_format"] = {"type": "json_object"}
+    if tools:
+        body["tools"] = tools
+    async with httpx.AsyncClient(timeout=timeout) as c:
+        for attempt in range(6):
+            r = await c.post(f"{s.groq_base_url}/chat/completions", json=body,
+                             headers={"Authorization": f"Bearer {s.groq_api_key}"})
+            over = re.search(r"Limit (\d+), Requested (\d+)", r.text) if r.status_code == 413 else None
+            if over and body["max_completion_tokens"] > 1500 and attempt < 5:  # prompt + completion > tokens/min cap
+                body["max_completion_tokens"] -= int(over.group(2)) - int(over.group(1)) + 300
+                continue
+            if r.status_code not in (429, 500, 502, 503) or attempt == 5:
+                break
+            wait = r.headers.get("retry-after", "")  # 429 = tokens/requests per minute exhausted: wait it out
+            await asyncio.sleep(min(float(wait) if wait.replace(".", "", 1).isdigit() else 2 ** attempt * 2, 60))
+        if r.is_error:
+            log.warning("groq %s %s: %s", body["model"], r.status_code, r.text[:500])
+        r.raise_for_status()
+    return r.json()["choices"][0]["message"]
+
+
+class Groq:
+    name, demo = "groq", False
+
+    async def explain(self, req: ExplainRequest) -> str:
+        msg = await groq_chat(build_prompt(req), reasoning="low", max_tokens=4000, timeout=60)
+        return (msg.get("content") or "").strip()
+
+
+_PROVIDERS: dict[str, type] = {"stub": Stub, "groq": Groq}
 
 
 def get_ai() -> Provider | None:

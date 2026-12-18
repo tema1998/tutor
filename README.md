@@ -18,6 +18,12 @@ FastAPI + PostgreSQL + React (Vite, TypeScript, Framer Motion, KaTeX). Built on 
 - **Stats** (`/api/stats`): streak, activity, per-topic accuracy (weak/medium/strong), rough CT forecast. Logic in `backend/app/edu.py`.
 - **AI explanations** (`/api/tasks/{id}/explain`, only after the student answered): `backend/app/ai.py` — provider interface + prompt;
   `AI_PROVIDER` empty = demo stub in development, disabled in production. Add a provider class and register it in `_PROVIDERS`.
+- **AI task rewriting** (Admin → «Контент» → CSV import → «Уникализировать», `POST /api/admin/content/tasks/ai-rewrite`):
+  `backend/app/ai_tasks.py` on Groq (`GROQ_API_KEY`). Vision model reads the picture → `openai/gpt-oss-120b` writes a new task
+  (strict JSON: text, options with typical-mistake distractors, `params` + `answer_expr`, picture strategy keep/plot/manual/none)
+  → the backend evaluates the formula (whitelisted AST) → a blind solver with Python code execution → answers compared, one retry
+  with feedback, auto-fix when formula and solver agree. Graphs are redrawn as SVG from data (`render_plot`). `AI_PROVIDER=groq`
+  also serves student explanations.
 - **Plans** (`backend/app/billing/plans.py`): free «Старт» (20 trainer answers/day, 1 mock exam/week, 3 AI/day), «Стандарт», «Премиум».
 - Motivational quotes: `frontend/src/quotes.ts`.
 

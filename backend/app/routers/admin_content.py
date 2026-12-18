@@ -11,12 +11,13 @@ from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import storage
+from .. import ai_tasks, storage
 from ..db import get_db
 from ..deps import require_admin
 from ..edu_schemas import (
     ImageFetchIn, SubjectAdminOut, SubjectIn, SubjectPatch, TaskAdminOut, TaskImportIn, TaskImportResult,
-    TaskIn, TaskListOut, TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut, VariantGenerateIn, VariantIn,
+    TaskIn, TaskListOut, TaskRewriteIn, TaskRewriteOut, TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut,
+    VariantGenerateIn, VariantIn,
     VariantPatch,
 )
 from ..i18n import t
@@ -235,6 +236,23 @@ async def import_tasks(data: TaskImportIn, db: AsyncSession = Depends(get_db)):
     return results
 
 
+@router.post("/tasks/ai-rewrite", response_model=TaskRewriteOut, dependencies=[Depends(rate_limit(30))])
+async def ai_rewrite(data: TaskRewriteIn, db: AsyncSession = Depends(get_db)):
+    """Turn a borrowed task into an independent one: new plot and numbers, verified answer, redrawn graph."""
+    subject = await _get(db, Subject, data.subject_id, "subject_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    kind = "short" if data.part == "B" else data.kind
+    src = ai_tasks.Source(subject=subject.name, part=data.part, kind=kind, text=data.text,
+                          options=[] if kind == "short" else data.options, answer=data.answer, solution=data.solution,
+                          topic=data.topic, image_url=data.image_url, hint=data.hint.strip())
+    try:
+        res = await ai_tasks.rewrite(src)
+    except ai_tasks.RewriteError:
+        raise HTTPException(502, t("ai_rewrite_failed"))
+    return TaskRewriteOut(**res.__dict__)
+
+
 @router.post("/tasks/import-image")
 async def import_image(data: ImageFetchIn):
     """Download an external image and re-upload it to B2 so tasks never depend on third-party hosts."""
@@ -256,7 +274,7 @@ async def import_image(data: ImageFetchIn):
         await storage.put(key, r.content, ctype)
     except Exception:
         raise HTTPException(502, t("storage_failed"))
-    return {"url": f"/api/task-images/{key}"}
+    return {"url": f"/api/{key}"}
 
 
 @router.post("/tasks/upload-image")
@@ -277,7 +295,7 @@ async def upload_image(request: Request):
         await storage.put(key, data, ctype)
     except Exception:
         raise HTTPException(502, t("storage_failed"))
-    return {"url": f"/api/task-images/{key}"}
+    return {"url": f"/api/{key}"}
 
 
 # ---- variants ----
@@ -376,7 +394,7 @@ public = APIRouter(tags=["content"], dependencies=[Depends(rate_limit(300))])
 
 @public.get("/task-images/{name}")
 async def task_image(name: str):
-    if not storage.enabled() or not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", name):
+    if not storage.enabled() or not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp|svg)", name):
         raise HTTPException(404)
     url = await storage.presigned_url(f"task-images/{name}", expires=3600)
     return RedirectResponse(url, 302, headers={"Cache-Control": "private, max-age=300"})
