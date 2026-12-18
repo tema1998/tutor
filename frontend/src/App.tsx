@@ -17,6 +17,7 @@ import Landing from "./pages/Landing";
 import Legal from "./pages/Legal";
 import { ForgotPassword, ResetPassword } from "./pages/PasswordReset";
 import Settings from "./pages/Settings";
+import Mistakes from "./pages/Mistakes";
 import StatsPage from "./pages/StatsPage";
 import SubjectPage from "./pages/SubjectPage";
 import Trainer from "./pages/Trainer";
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="train/:subject" element={<Trainer />} />
               <Route path="exams/:id" element={<Exam />} />
               <Route path="stats" element={<StatsPage />} />
+              <Route path="mistakes" element={<Mistakes />} />
               <Route path="family" element={<Family />} />
               <Route path="settings" element={<Settings />} />
               <Route path="billing" element={<Billing />} />

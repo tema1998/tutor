@@ -7,7 +7,9 @@ from sqlalchemy import text
 from .config import get_settings
 from .db import engine
 from .i18n import t
-from .routers import admin, admin_auth, admin_content, auth, billing, exams, family, learning, notifications, users
+from .routers import (
+    admin, admin_auth, admin_content, auth, billing, exams, family, learning, mistakes, notifications, users,
+)
 
 s = get_settings()
 app = FastAPI(
@@ -58,6 +60,7 @@ app.include_router(billing.router, prefix="/api")
 app.include_router(billing.hooks, prefix="/api")
 app.include_router(family.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
+app.include_router(mistakes.router, prefix="/api")
 app.include_router(exams.router, prefix="/api")
 app.include_router(admin_content.router, prefix="/api")
 app.include_router(admin_content.public, prefix="/api")

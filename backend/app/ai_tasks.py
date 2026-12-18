@@ -69,9 +69,22 @@ GENERATED = _obj({
     "solution": _STR,
     "image": _obj({"strategy": {"type": "string", "enum": ["none", "keep", "plot", "manual"]}, "plot": PLOT, "note": _STR}),
     "changes": _STR,
+    "topic": _STR,
+    "skills": {"type": "array", "items": _STR},
+    "difficulty": {"type": "integer"},
 })
+CLASSIFIED = _obj({"topic": _STR, "skills": {"type": "array", "items": _STR}, "difficulty": {"type": "integer"},
+                   "option_notes": {"type": "array", "items": _STR}})
 
 # ---- prompts ----
+
+CLASSIFY_RULES = """- topic — одна тема из списка тем предмета, слово в слово; если ни одна не подходит — короткое новое название темы;
+- skills — 1–4 конкретных умения, которые проверяет задание: короткие фразы с маленькой буквы, без точки
+  («перевод км/ч в м/с», «относительная скорость при встречном движении», «чтение графика υ(t)», «закон Архимеда»).
+  Если в списке известных навыков есть подходящий — используй его формулировку дословно, новые придумывай, только
+  если подходящих нет. Не пиши общие слова вроде «кинематика» или «решение задач»;
+- difficulty — 1: одно действие, прямое применение формулы или факта; 2: два-три шага или связь двух законов;
+  3: многошаговая, нестандартная задача или сложный анализ графика/схемы."""
 
 GEN_SYSTEM = r"""Ты — опытный методист и составитель заданий централизованного тестирования и экзамена (ЦТ/ЦЭ) в Беларуси.
 Тебе дают задание-образец из чужого сборника. Составь на его основе НОВОЕ независимое задание, которое можно
@@ -92,6 +105,7 @@ GEN_SYSTEM = r"""Ты — опытный методист и составите�
 - не упоминай образец, источник, номер задания и сборник.
 
 ЧИСЛА (mode = "numeric"):
+- данные реалистичны для выбранных объектов (автобус — около 12 м, поезд — сотни метров, человек — 50–90 кг);
 - подбирай данные так, чтобы расчёт был «чистым»: в части B ответ — целое число (на ЦТ ответ всегда целый; если иначе
   нельзя — явно потребуй в условии округлить до целых);
 - константы — как на ЦТ: g = 10 м/с², k = 9·10⁹ Н·м²/Кл², R = 8,31 Дж/(моль·К), N_A = 6,02·10²³ моль⁻¹,
@@ -138,8 +152,17 @@ GEN_SYSTEM = r"""Ты — опытный методист и составите�
 - solution — краткое решение по шагам: формулы, подстановка чисел, итог; совпадает с answer;
 - changes — 1–2 предложения для администратора: что изменено относительно образца.
 
+РАЗМЕТКА НОВОГО ЗАДАНИЯ:
+""" + CLASSIFY_RULES + r"""
+
 Прежде чем ответить, реши своё новое задание полностью и проверь: данные непротиворечивы и реалистичны, ответ однозначен,
 answer_expr, answer, solution и рисунок согласованы, неверные варианты действительно неверны."""
+
+CLASSIFY_SYSTEM = """Ты — методист, который размечает задания ЦТ/ЦЭ (Беларусь) для адаптивного тренажёра.
+По заданию определи тему, проверяемые навыки и сложность:
+""" + CLASSIFY_RULES + """
+- option_notes — для заданий с выбором: для каждого варианта по порядку «верно» (только для верных) или какая типичная
+  ошибка ученика к нему приводит (коротко); для краткого ответа — пустой массив."""
 
 VISION_SYSTEM = """Ты описываешь рисунок к заданию ЦТ по предмету «{subject}» для человека, который его не видит,
 так подробно, чтобы по описанию можно было решить задание. Пиши по-русски.
@@ -175,6 +198,9 @@ class Source:
     topic: str = ""
     image_url: str = ""
     hint: str = ""
+    topics: list[str] = field(default_factory=list)  # existing topic titles of the subject
+    skills: list[str] = field(default_factory=list)  # known skill tags (reuse vocabulary)
+    avoid: list[str] = field(default_factory=list)  # texts of existing analogs — the new one must differ
 
 
 @dataclass
@@ -194,6 +220,32 @@ class Result:
     computed: str
     solver: str
     notes: list[str]
+    topic: str = ""
+    skills: list[str] = field(default_factory=list)
+    difficulty: int = 1
+    answer_expr: str = ""
+    params: list[dict[str, Any]] = field(default_factory=list)
+
+    def meta(self) -> dict[str, Any]:
+        """What gets stored in Task.ai_meta."""
+        return {"status": self.status, "claimed": self.claimed, "computed": self.computed, "solver": self.solver,
+                "notes": self.notes, "answer_expr": self.answer_expr, "params": self.params,
+                "image_strategy": self.image_strategy, "image_note": self.image_note, "changes": self.changes}
+
+
+def clean_skills(raw: list[str]) -> list[str]:
+    out: list[str] = []
+    for s in raw:
+        s = re.sub(r"\s+", " ", s).strip().strip(".;").strip()[:60]
+        s = s[:1].lower() + s[1:] if s[:2] != s[:2].upper() else s  # keep abbreviations like «ЭДС»
+        if s and s.lower() not in {x.lower() for x in out}:
+            out.append(s)
+    return out[:4]
+
+
+def _tags(src: Source) -> str:
+    return (f"Темы предмета: {'; '.join(src.topics) or '—'}\n"
+            f"Известные навыки: {'; '.join(src.skills[:80]) or '—'}")
 
 
 # ---- safe formula evaluation ----
@@ -428,6 +480,10 @@ def _gen_prompt(src: Source, vision: dict[str, Any] | None, feedback: str) -> st
         else:
             parts.append("У образца есть рисунок, но его содержимое недоступно. Составь условие так, чтобы все данные "
                          "были в тексте (strategy \"none\"), либо нарисуй новый график (\"plot\").")
+    if src.avoid:
+        parts.append("Уже есть аналоги этого задания — новое должно отличаться от них сюжетом и числами:\n"
+                     + "\n---\n".join(a[:600] for a in src.avoid[:6]))
+    parts.append(_tags(src))
     if src.hint:
         parts.append(f"Пожелание администратора: {src.hint}")
     if feedback:
@@ -468,6 +524,24 @@ def decimal_comma(s: str) -> str:
     return "".join(out)
 
 
+_V = re.compile(r"(?<![\\A-Za-z])v(?=_|\s*[=<>,)+\-*/}^]|\s*$)")
+
+
+_CMDS = ("circ", "cdot", "times", "frac", "sqrt", "Delta", "alpha", "beta", "gamma", "varphi", "lambda", "omega", "rho",
+         "upsilon", "text", "approx", "sin", "cos", "tan", "pi")
+_BARE = re.compile(r"(?<![\\A-Za-z])(" + "|".join(_CMDS) + r")(?![A-Za-z])")
+
+
+def latex_fix(s: str) -> str:
+    r"""Restore a lost backslash of common commands inside $…$: «20^{circ}» → «20^{\circ}»."""
+    return _MATH.sub(lambda m: m.group(1) + _BARE.sub(r"\\\1", m.group(2)) + m.group(1), s)
+
+
+def upsilon(s: str) -> str:
+    r"""Speed as \upsilon inside $…$ (Belarusian textbook notation) — models keep writing v."""
+    return _MATH.sub(lambda m: m.group(1) + _V.sub(r"\\upsilon", m.group(2)) + m.group(1), s)
+
+
 def normalize(gen: dict[str, Any], src: Source) -> tuple[dict[str, Any], list[str]]:
     """Model output → task fields (0-based answers); returns problems to feed back to the generator."""
     problems: list[str] = []
@@ -490,8 +564,11 @@ def normalize(gen: dict[str, Any], src: Source) -> tuple[dict[str, Any], list[st
             answer = [str(i) for i in idx]
     if not gen["text"].strip():
         problems.append("Пустое условие.")
-    task = {"kind": kind, "text": decimal_comma(gen["text"].strip()), "options": options, "answer": answer,
-            "solution": decimal_comma(gen["solution"].strip())}
+    phys = "физ" in src.subject.lower()
+    fix = lambda x: latex_fix(upsilon(decimal_comma(x)) if phys else decimal_comma(x))  # noqa: E731
+    options = [fix(o) for o in options]
+    task = {"kind": kind, "text": fix(gen["text"].strip()), "options": options, "answer": answer,
+            "solution": fix(gen["solution"].strip())}
     return task, problems
 
 
@@ -670,4 +747,37 @@ async def rewrite(src: Source, attempts: int = 3) -> Result:
     return Result(**task, image_url=image_url, image_strategy=strategy, image_note=gen["image"]["note"].strip(),
                   option_notes=[x.strip() for x in gen["option_notes"]][: len(task["options"])],
                   changes=gen["changes"].strip(), status=check.status, claimed=check.claimed, computed=check.computed,
-                  solver=check.solver, notes=notes)
+                  solver=check.solver, notes=notes, topic=gen["topic"].strip()[:200], skills=clean_skills(gen["skills"]),
+                  difficulty=min(3, max(1, int(gen["difficulty"] or 1))), answer_expr=gen["answer_expr"].strip(),
+                  params=gen["params"])
+
+
+@dataclass
+class Classified:
+    topic: str
+    skills: list[str]
+    difficulty: int
+    option_notes: list[str]
+
+
+async def classify(src: Source) -> Classified:
+    """Topic, skill tags, difficulty and distractor notes for an existing task (cheap: low reasoning)."""
+    body = [f"Предмет: {src.subject}", f"Часть: {src.part}; тип: {src.kind} ({KIND_RU[src.kind]})", f"Задание:\n{src.text}"]
+    if src.options:
+        body.append("Варианты:\n" + _letters(src.options))
+        body.append("Верный ответ: " + ", ".join(str(int(a) + 1) for a in src.answer if a.isdigit()))
+    else:
+        body.append("Верный ответ: " + "; ".join(src.answer))
+    if src.solution:
+        body.append(f"Решение:\n{src.solution}")
+    body.append(_tags(src))
+    try:
+        msg = await groq_chat([{"role": "system", "content": CLASSIFY_SYSTEM}, {"role": "user", "content": "\n\n".join(body)}],
+                              schema=CLASSIFIED, reasoning="low", max_tokens=3000, timeout=90)
+        data = json.loads(msg["content"])
+    except (httpx.HTTPError, KeyError, json.JSONDecodeError) as e:
+        raise RewriteError from e
+    notes = [x.strip()[:300] for x in data["option_notes"]][: len(src.options)] if src.options else []
+    return Classified(topic=data["topic"].strip()[:200], skills=clean_skills(data["skills"]),
+                      difficulty=min(3, max(1, int(data["difficulty"] or 1))),
+                      option_notes=notes if len(notes) == len(src.options) else [])

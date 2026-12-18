@@ -217,6 +217,15 @@ class Task(Base):
     points: Mapped[int] = mapped_column(Integer, default=1)
     source: Mapped[str] = mapped_column(String(200), default="")
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    # skill tags (short Russian phrases) — the unit of mistakes analysis and analog search
+    skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # tasks with the same cluster are analogs of one prototype (set by «make analogs»)
+    cluster_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    origin: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")  # manual | import | ai
+    # per option: "верно" or which student mistake leads to it — gives the error type of a wrong choice for free
+    option_notes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # AI provenance: verification status, formula, solver answer, notes
+    ai_meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -275,11 +284,52 @@ class Attempt(Base):
 
 
 class AiRequest(Base):
-    """One AI explanation request — counted against the plan's daily quota."""
+    """One AI operation with its token usage. Student rows (user_id set) count against the plan's daily AI quota;
+    admin operations (rewrite, analog, classify) have no user."""
     __tablename__ = "ai_requests"
     __table_args__ = (Index("ix_ai_requests_user_time", "user_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(20), default="explain", server_default="explain")  # explain | rewrite | analog | classify | student_analog
+    model: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # USD × 1e6
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class Mistake(Base):
+    """A task the student got wrong. Closed after RESOLVE_AT spaced correct answers on it or its analogs."""
+    __tablename__ = "mistakes"
+    __table_args__ = (UniqueConstraint("user_id", "task_id"), Index("ix_mistakes_user_status", "user_id", "status", "next_review_at"))
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    subject_id: Mapped[str] = mapped_column(String(30))
+    topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("topics.id", ondelete="SET NULL"))
+    cluster_id: Mapped[uuid.UUID | None] = mapped_column()
+    skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    error_note: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | resolved
+    wrong_count: Mapped[int] = mapped_column(Integer, default=0)
+    correct_streak: Mapped[int] = mapped_column(Integer, default=0)
+    last_wrong_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TaskReport(Base):
+    """«Ошибка в задаче» from a student; one open report per user and task."""
+    __tablename__ = "task_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    reason: Mapped[str] = mapped_column(String(20))  # answer | condition | image | solution | other
+    message: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(10), default="new", index=True)  # new | fixed | rejected
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

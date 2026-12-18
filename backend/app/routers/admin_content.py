@@ -1,8 +1,10 @@
 """Content management for admins: subjects, topics, the task bank and mock CT variants."""
+import logging
 import random
 import re
 import uuid
 from collections import defaultdict
+from datetime import timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,23 +13,24 @@ from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import ai_tasks, storage
+from .. import ai_tasks, content_ai, storage
+from ..ai import track, usage_row
 from ..db import get_db
 from ..deps import require_admin
 from ..edu_schemas import (
-    ImageFetchIn, SubjectAdminOut, SubjectIn, SubjectPatch, TaskAdminOut, TaskImportIn, TaskImportResult,
-    TaskIn, TaskListOut, TaskRewriteIn, TaskRewriteOut, TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut,
-    VariantGenerateIn, VariantIn,
-    VariantPatch,
+    AiUsageOut, AiUsageRow, AnalogIn, AnalogOut, ImageFetchIn, ReportAdminOut, ReportPatch, SubjectAdminOut, SubjectIn,
+    SubjectPatch, TaskAdminOut, TaskImportIn, TaskImportResult, TaskIn, TaskListOut, TaskRewriteIn, TaskRewriteOut,
+    TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut, VariantGenerateIn, VariantIn, VariantPatch,
 )
 from ..i18n import t
-from ..models import ExamSession, ExamVariant, Subject, Task, Topic
+from ..models import AiRequest, ExamSession, ExamVariant, Subject, Task, TaskReport, Topic, User, now
 from ..ratelimit import rate_limit
 from .users import _image_type
 
 router = APIRouter(
     prefix="/admin/content", tags=["admin"], dependencies=[Depends(require_admin), Depends(rate_limit(300))]
 )
+log = logging.getLogger("ai")
 
 
 async def _get(db: AsyncSession, model, key, msg: str):
@@ -124,9 +127,17 @@ async def delete_topic(tid: uuid.UUID, db: AsyncSession = Depends(get_db)):
 async def tasks(
     subject_id: str | None = None, topic_id: uuid.UUID | None = None, part: str = Query("", pattern="^[AB]?$"),
     published: bool | None = None, no_topic: bool = False, q: str = Query("", max_length=100),
+    origin: str = Query("", pattern="^(manual|import|ai)?$"), cluster_id: uuid.UUID | None = None,
+    reported: bool = False, no_skills: bool = False,
     limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db),
 ):
     stmt = select(Task)
+    if origin:
+        stmt = stmt.where(Task.origin == origin)
+    if cluster_id:
+        stmt = stmt.where(Task.cluster_id == cluster_id)
+    if reported:
+        stmt = stmt.where(Task.id.in_(select(TaskReport.task_id).where(TaskReport.status == "new")))
     if subject_id:
         stmt = stmt.where(Task.subject_id == subject_id)
     if topic_id:
@@ -140,14 +151,24 @@ async def tasks(
     if q.strip():
         like = f"%{q.strip().lower().replace('%', '').replace('_', '')}%"
         stmt = stmt.where(or_(func.lower(Task.text).like(like), func.lower(Task.source).like(like)))
+    if no_skills:
+        rows = [x for x in (await db.scalars(stmt.order_by(Task.created_at.desc()))).all() if not x.skills]
+        return TaskListOut(items=await _outs(db, rows[offset:offset + limit]), total=len(rows))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = (await db.scalars(stmt.order_by(Task.created_at.desc()).limit(limit).offset(offset))).all()
-    return TaskListOut(items=[TaskAdminOut.model_validate(x) for x in rows], total=total)
+    return TaskListOut(items=await _outs(db, rows), total=total)
+
+
+async def _outs(db: AsyncSession, rows: list[Task]) -> list[TaskAdminOut]:
+    ids = [x.id for x in rows]
+    counts = dict((await db.execute(select(TaskReport.task_id, func.count()).where(
+        TaskReport.task_id.in_(ids), TaskReport.status == "new").group_by(TaskReport.task_id))).all()) if ids else {}
+    return [TaskAdminOut.model_validate(x).model_copy(update={"reports": counts.get(x.id, 0)}) for x in rows]
 
 
 @router.get("/tasks/{tid}", response_model=TaskAdminOut)
 async def get_task(tid: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    return await _get(db, Task, tid, "task_not_found")
+    return (await _outs(db, [await _get(db, Task, tid, "task_not_found")]))[0]
 
 
 @router.post("/tasks", response_model=TaskAdminOut, status_code=201)
@@ -220,9 +241,9 @@ async def import_tasks(data: TaskImportIn, db: AsyncSession = Depends(get_db)):
                 topic_id = topic.id
             task_in = TaskIn(subject_id=data.subject_id, topic_id=topic_id, part=part, kind=row.kind, text=row.text,
                              image_url=row.image_url, options=row.options, answer=row.answer, solution=row.solution,
-                             difficulty=_difficulty(part, n), points=row.points, source=row.source,
-                             is_published=row.is_published)
-            x = Task(**task_in.model_dump())
+                             difficulty=row.difficulty or _difficulty(part, n), points=row.points, source=row.source,
+                             is_published=row.is_published, skills=row.skills, option_notes=row.option_notes)
+            x = Task(**task_in.model_dump(), origin=row.origin, ai_meta=row.ai_meta)
             db.add(x)
             await db.commit()
             results.append(TaskImportResult(index=i, number=row.number, ok=True, id=x.id, topic_id=topic_id))
@@ -245,12 +266,115 @@ async def ai_rewrite(data: TaskRewriteIn, db: AsyncSession = Depends(get_db)):
     kind = "short" if data.part == "B" else data.kind
     src = ai_tasks.Source(subject=subject.name, part=data.part, kind=kind, text=data.text,
                           options=[] if kind == "short" else data.options, answer=data.answer, solution=data.solution,
-                          topic=data.topic, image_url=data.image_url, hint=data.hint.strip())
+                          topic=data.topic, image_url=data.image_url, hint=data.hint.strip(),
+                          topics=await content_ai.topic_titles(db, subject.id), skills=await content_ai.skill_vocab(db, subject.id))
     try:
-        res = await ai_tasks.rewrite(src)
+        with track() as usage:
+            res = await ai_tasks.rewrite(src)
     except ai_tasks.RewriteError:
         raise HTTPException(502, t("ai_rewrite_failed"))
-    return TaskRewriteOut(**res.__dict__)
+    finally:
+        await _log_usage(db, usage, "rewrite")
+    return TaskRewriteOut(**{k: v for k, v in res.__dict__.items() if k not in ("answer_expr", "params")}, meta=res.meta())
+
+
+async def _log_usage(db: AsyncSession, usage, kind: str, task_id: uuid.UUID | None = None) -> None:
+    if usage.calls:
+        db.add(usage_row(usage, kind, None, task_id))
+        await db.commit()
+
+
+@router.post("/tasks/{tid}/classify", response_model=TaskAdminOut, dependencies=[Depends(rate_limit(60))])
+async def classify_task(tid: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """AI tagging of a saved task: topic (matched or created), skills, difficulty, distractor notes."""
+    x = await _get(db, Task, tid, "task_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    try:
+        with track() as usage:
+            c = await ai_tasks.classify(await content_ai.source_for(db, x))
+    except ai_tasks.RewriteError:
+        raise HTTPException(502, t("ai_rewrite_failed"))
+    finally:
+        await _log_usage(db, usage, "classify", tid)
+    topic = await content_ai.ensure_topic(db, x.subject_id, c.topic) if c.topic else None
+    x.topic_id = topic.id if topic else x.topic_id
+    x.skills, x.difficulty = c.skills or x.skills, c.difficulty
+    if c.option_notes and not any(x.option_notes or []):
+        x.option_notes = c.option_notes
+    await db.commit()
+    await db.refresh(x)
+    return (await _outs(db, [x]))[0]
+
+
+@router.post("/tasks/{tid}/analog", response_model=AnalogOut, dependencies=[Depends(rate_limit(30))])
+async def make_analog(tid: uuid.UUID, data: AnalogIn, db: AsyncSession = Depends(get_db)):
+    """One more AI analog of the task, saved as a draft in the task's group (call N times for N analogs)."""
+    x = await _get(db, Task, tid, "task_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    src = await content_ai.source_for(db, x, hint=data.hint.strip(), analogs=True)
+    try:
+        with track() as usage:
+            res = await ai_tasks.rewrite(src)
+    except ai_tasks.RewriteError:
+        await _log_usage(db, usage, "analog", tid)
+        raise HTTPException(502, t("ai_rewrite_failed"))
+    new = await content_ai.save_analog(db, x, res, published=False)
+    db.add(usage_row(usage, "analog", None, new.id))
+    await db.commit()
+    await db.refresh(new)
+    return AnalogOut(task=(await _outs(db, [new]))[0], status=res.status, notes=res.notes)
+
+
+# ---- task reports («Ошибка в задаче») ----
+
+@router.get("/reports", response_model=list[ReportAdminOut])
+async def reports(status: str = Query("new", pattern="^(new|fixed|rejected|all)$"), db: AsyncSession = Depends(get_db)):
+    q = (select(TaskReport, Task.text, Task.subject_id, User.full_name, User.username, User.email)
+         .join(Task, Task.id == TaskReport.task_id).join(User, User.id == TaskReport.user_id))
+    if status != "all":
+        q = q.where(TaskReport.status == status)
+    rows = (await db.execute(q.order_by(TaskReport.created_at.desc()).limit(200))).all()
+    return [ReportAdminOut(id=r.id, task_id=r.task_id, task_text=text[:300], subject_id=sid,
+                           user=name or username or email or "", reason=r.reason, message=r.message, status=r.status,
+                           created_at=r.created_at) for r, text, sid, name, username, email in rows]
+
+
+@router.patch("/reports/{rid}", response_model=ReportAdminOut)
+async def update_report(rid: uuid.UUID, data: ReportPatch, db: AsyncSession = Depends(get_db)):
+    r = await _get(db, TaskReport, rid, "report_not_found")
+    r.status = data.status
+    await db.commit()
+    task = await db.get(Task, r.task_id)
+    user = await db.get(User, r.user_id)
+    return ReportAdminOut(id=r.id, task_id=r.task_id, task_text=task.text[:300] if task else "",
+                          subject_id=task.subject_id if task else "",
+                          user=(user.full_name or user.username or user.email or "") if user else "", reason=r.reason,
+                          message=r.message, status=r.status, created_at=r.created_at)
+
+
+# ---- AI spend ----
+
+@router.get("/ai-usage", response_model=AiUsageOut)
+async def ai_usage(days: int = Query(30, ge=1, le=365), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(AiRequest.kind, AiRequest.created_at, AiRequest.prompt_tokens,
+                                    AiRequest.completion_tokens, AiRequest.cost_micros)
+                             .where(AiRequest.created_at >= now() - timedelta(days=days)))).all()
+    acc: dict[str, dict[str, list[int]]] = {"kind": defaultdict(lambda: [0, 0, 0, 0]), "day": defaultdict(lambda: [0, 0, 0, 0])}
+    total = [0, 0, 0, 0]
+    for kind, at, p, c, cost in rows:
+        for key, bucket in ((kind, acc["kind"]), (at.date().isoformat(), acc["day"])):
+            v = bucket[key]
+            v[0] += 1; v[1] += p; v[2] += c; v[3] += cost  # noqa: E702
+        total = [total[0] + 1, total[1] + p, total[2] + c, total[3] + cost]
+
+    def row(key: str, v: list[int]) -> AiUsageRow:
+        return AiUsageRow(key=key, requests=v[0], prompt_tokens=v[1], completion_tokens=v[2], cost_usd=round(v[3] / 1e6, 4))
+
+    return AiUsageOut(days=days, total=row("total", total),
+                      by_kind=sorted((row(k, v) for k, v in acc["kind"].items()), key=lambda r: -r.cost_usd),
+                      by_day=[row(k, v) for k, v in sorted(acc["day"].items())])
 
 
 @router.post("/tasks/import-image")

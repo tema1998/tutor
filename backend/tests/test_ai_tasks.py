@@ -17,6 +17,7 @@ def gen(**kw):
         "params": [{"name": "h", "value": 20, "unit": "м"}, {"name": "g", "value": 10, "unit": "м/с²"}],
         "answer_expr": "sqrt(2*h/g)", "solution": "$t = \\sqrt{2h/g} = 2$ с.",
         "image": {"strategy": "none", "plot": EMPTY_PLOT, "note": ""}, "changes": "Новые числа.",
+        "topic": "Кинематика", "skills": ["Свободное падение", "свободное падение", "время падения."], "difficulty": 2,
     }
     return {**base, **kw}
 
@@ -120,3 +121,12 @@ def test_plot_helpers_and_decimal_comma():
     problems = ai_tasks.plot_problems(plot)
     assert len(problems) == 1 and "Точка C" in problems[0]
     assert ai_tasks.decimal_comma("$t = 75/7.5$ с, т.е. 3.6 раза") == "$t = 75/7{,}5$ с, т.е. 3,6 раза"
+
+
+def test_upsilon_only_inside_math():
+    assert ai_tasks.upsilon(r"$v_1=72$ км/ч, $t = L/v$, $V = 2$ л, v вне формулы") == r"$\upsilon_1=72$ км/ч, $t = L/\upsilon$, $V = 2$ л, v вне формулы"
+
+
+def test_latex_fix_restores_backslashes():
+    src = r"от $20^{circ}\text{C}$ до $45^circ$, $c=2{,}4\cdot10^{3}$, $sqrt{2} cdot pi$; circ вне формулы"
+    assert ai_tasks.latex_fix(src) == r"от $20^{\circ}\text{C}$ до $45^\circ$, $c=2{,}4\cdot10^{3}$, $\sqrt{2} \cdot \pi$; circ вне формулы"

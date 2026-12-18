@@ -14,6 +14,14 @@ FastAPI + PostgreSQL + React (Vite, TypeScript, Framer Motion, KaTeX). Built on 
   part B: `short` answer, `answer` = accepted values, `,`/`.` and `ё`/`е` are equivalent). Text supports LaTeX: `$…, `$…$`.
   `ExamVariant` = ordered task list + minutes. Managed in Admin → «Контент» (`/api/admin/content/*`), incl. auto-generated variants.
 - **Trainer** (`/api/trainer/next`, `/api/trainer/answer`): unseen tasks first, then ones answered wrong, then the longest-unseen.
+- **Mistakes** (`backend/app/edu.py`, `/api/mistakes/*`, page `/app/mistakes`): a wrong answer (trainer or exam) opens a
+  `Mistake` (error type = `Task.option_notes` of the chosen option); a correct answer on the task or an analog while it is due
+  moves it 1 → 3 → 7 days, closed after 3. Analogs: same `Task.cluster_id` first, then shared `Task.skills` in the topic
+  (`best_analog`). No analog → the student can ask AI for one (`/api/mistakes/{id}/generate`, daily AI quota, verified only).
+- **Trainer order** (`pick_task`): due mistake reviews (as analogs) → unseen tasks on weak skills (<60%) → unseen → wrong → stale.
+- **Task reports** («Ошибка в задаче», `/api/tasks/{id}/report`) → Admin → «Контент» → «Жалобы».
+- **AI spend**: every AI call is metered (`ai.track()` → `AiRequest` tokens/cost, prices in `ai.PRICES`) → «Контент» → «Расходы ИИ».
+  Admin AI: «Разметить ИИ» (topic/skills/difficulty/option notes), «Сделать 3 аналога» (drafts in the task's group).
 - **Mock exams** (`/api/exams/*`): timer, autosave, auto-grading on finish or deadline; score = share of points on a 100 scale (approximate).
 - **Stats** (`/api/stats`): streak, activity, per-topic accuracy (weak/medium/strong), rough CT forecast. Logic in `backend/app/edu.py`.
 - **AI explanations** (`/api/tasks/{id}/explain`, only after the student answered): `backend/app/ai.py` — provider interface + prompt;

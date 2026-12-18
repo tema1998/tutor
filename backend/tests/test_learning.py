@@ -143,7 +143,8 @@ async def test_trainer_flow_limits_and_ai(client):
         uid = (await s.scalar(select(User).where(User.email == "s@b.com"))).id
         s.add_all([Attempt(user_id=uid, task_id=uuid.UUID(task["id"]), subject_id="math", answer=["1"], correct=True) for _ in range(15)])
         await s.commit()
-    assert (await client.get("/api/trainer/next?subject=math", headers=h)).json() == {"task": None, "left": 0}
+    r = (await client.get("/api/trainer/next?subject=math", headers=h)).json()
+    assert r["task"] is None and r["left"] == 0
     assert (await client.post("/api/trainer/answer", json={"task_id": task["id"], "answer": ["1"]}, headers=h)).status_code == 402
     for left in (1, 0):
         assert (await client.post(f"/api/tasks/{task['id']}/explain", json={}, headers=h)).json()["left"] == left

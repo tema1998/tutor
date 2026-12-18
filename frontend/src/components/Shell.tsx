@@ -1,4 +1,4 @@
-import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CreditCard, GraduationCap, LayoutDashboard, LogOut, Newspaper, RotateCcw, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
@@ -30,6 +30,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     { to: "/app/billing", label: s.billing, icon: CreditCard, end: false, tab: true },
   ] : [
     { to: "/app", label: s.dashboard, icon: LayoutDashboard, end: true, tab: true },
+    { to: "/app/mistakes", label: s.mistakes, icon: RotateCcw, end: false, tab: true },
     { to: "/app/stats", label: s.stats, icon: BarChart3, end: false, tab: true },
     { to: "/app/family", label: s.family, icon: Users, end: false },
     { to: "/app/billing", label: s.billing, icon: CreditCard, end: false, tab: true },
@@ -44,7 +45,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   const initials = display.slice(0, 2).toUpperCase();
   const crumbs: Record<string, string> = {
     "/app/settings": s.settings, "/app/billing": s.billing, "/app/changelog": s.changelog,
-    "/app/stats": s.stats, "/app/family": parent ? s.children : s.family,
+    "/app/stats": s.stats, "/app/family": parent ? s.children : s.family, "/app/mistakes": t.titles.mistakes,
   };
   const [quote] = useState(randomQuote);
   return (

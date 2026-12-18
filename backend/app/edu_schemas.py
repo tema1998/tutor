@@ -14,6 +14,15 @@ Part = Literal["A", "B"]
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
 
 
+def clean_tags(v: list[str]) -> list[str]:
+    out: list[str] = []
+    for s in v:
+        s = " ".join(s.split()).strip(".;, ")[:60]
+        if s and s.lower() not in {x.lower() for x in out}:
+            out.append(s)
+    return out[:8]
+
+
 class TopicOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -60,11 +69,14 @@ class LimitsOut(BaseModel):
 class NextTaskOut(BaseModel):
     task: TaskOut | None
     left: int | None
+    reason: str = ""  # review | weak | new | repeat
+    note: str = ""  # for reviews: the typical mistake made before
 
 
 class AnswerIn(BaseModel):
     task_id: uuid.UUID
     answer: list[str] = Field(default_factory=list, max_length=10)
+    mode: Literal["trainer", "review"] = "trainer"
 
     @field_validator("answer")
     @classmethod
@@ -77,6 +89,51 @@ class AnswerOut(BaseModel):
     correct_answer: list[str]
     solution: str
     left: int | None
+    mistake: str | None = None  # added | progress | resolved
+
+
+class MistakeOut(BaseModel):
+    id: uuid.UUID
+    task: TaskOut
+    status: str
+    wrong_count: int
+    correct_streak: int
+    need: int
+    error_note: str
+    skills: list[str]
+    last_wrong_at: datetime
+    next_review_at: datetime
+    resolved_at: datetime | None
+
+
+class MistakeSummary(BaseModel):
+    open: int
+    due: int
+    resolved: int
+
+
+class SkillCount(BaseModel):
+    skill: str
+    open: int
+
+
+class MistakesOut(BaseModel):
+    summary: MistakeSummary
+    skills: list[SkillCount]
+    items: list[MistakeOut]
+
+
+class ReviewNextOut(BaseModel):
+    task: TaskOut | None
+    mistake: MistakeOut | None
+    kind: str = ""  # analog | original
+    can_generate: bool = False
+    left: int | None = None
+
+
+class ReportIn(BaseModel):
+    reason: Literal["answer", "condition", "image", "solution", "other"]
+    message: str = Field("", max_length=1000)
 
 
 class ExplainIn(BaseModel):
@@ -311,14 +368,23 @@ class TaskIn(BaseModel):
     points: int = Field(1, ge=1, le=10)
     source: str = Field("", max_length=200)
     is_published: bool = False
+    skills: list[str] = Field(default_factory=list, max_length=8)
+    option_notes: list[str] = Field(default_factory=list, max_length=10)
+    cluster_id: uuid.UUID | None = None
 
     @field_validator("text", "solution", "source", "image_url")
     @classmethod
     def _strip(cls, v: str) -> str:
         return v.strip()
 
+    @field_validator("skills")
+    @classmethod
+    def _skills(cls, v: list[str]) -> list[str]:
+        return clean_tags(v)
+
     @model_validator(mode="after")
     def _consistent(self):
+        self.option_notes = [n.strip()[:300] for n in self.option_notes] if len(self.option_notes) == len(self.options) else []
         self.options = [o.strip()[:1000] for o in self.options]
         self.answer = [a.strip()[:200] for a in self.answer if a.strip()]
         if self.kind == "short":
@@ -352,6 +418,12 @@ class TaskAdminOut(BaseModel):
     points: int
     source: str
     is_published: bool
+    skills: list[str] = []
+    cluster_id: uuid.UUID | None = None
+    origin: str = "manual"
+    option_notes: list[str] = []
+    ai_meta: dict = {}
+    reports: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -374,6 +446,11 @@ class TaskImportRow(BaseModel):
     points: int = Field(1, ge=1, le=10)
     source: str = Field("", max_length=200)
     is_published: bool = False
+    skills: list[str] = Field(default_factory=list, max_length=8)
+    difficulty: int | None = Field(None, ge=1, le=3)  # None = from the task number
+    option_notes: list[str] = Field(default_factory=list, max_length=10)
+    ai_meta: dict = Field(default_factory=dict)
+    origin: Literal["import", "ai"] = "import"
 
     @field_validator("number", "topic", "text", "image_url", "solution", "source")
     @classmethod
@@ -425,6 +502,51 @@ class TaskRewriteOut(BaseModel):
     computed: str
     solver: str
     notes: list[str]
+    topic: str = ""
+    skills: list[str] = []
+    difficulty: int = 1
+    meta: dict = {}
+
+
+class AnalogIn(BaseModel):
+    hint: str = Field("", max_length=500)
+
+
+class AnalogOut(BaseModel):
+    task: "TaskAdminOut"
+    status: str
+    notes: list[str]
+
+
+class ReportAdminOut(BaseModel):
+    id: uuid.UUID
+    task_id: uuid.UUID
+    task_text: str
+    subject_id: str
+    user: str
+    reason: str
+    message: str
+    status: str
+    created_at: datetime
+
+
+class ReportPatch(BaseModel):
+    status: Literal["new", "fixed", "rejected"]
+
+
+class AiUsageRow(BaseModel):
+    key: str  # kind or day
+    requests: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost_usd: float
+
+
+class AiUsageOut(BaseModel):
+    days: int
+    total: AiUsageRow
+    by_kind: list[AiUsageRow]
+    by_day: list[AiUsageRow]
 
 
 class ImageFetchIn(BaseModel):

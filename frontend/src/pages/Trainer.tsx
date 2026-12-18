@@ -1,15 +1,15 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, CheckCircle2, Coffee, Loader2, SkipForward, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Coffee, Loader2, RotateCcw, SkipForward, Target, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { QuoteCard } from "../components/Quote";
+import { MathText } from "../components/MathText";
+import { ReportTask } from "../components/ReportTask";
 import { ExplainBox, Solution, TaskView } from "../components/TaskView";
 import { useI18n } from "../i18n";
-import { useSubjects, type Task } from "../learn";
+import { useSubjects, type AnswerResult as Result, type Task } from "../learn";
 import { useToast } from "../toast";
-
-type Result = { correct: boolean; correct_answer: string[]; solution: string; left: number | null };
 
 export default function Trainer() {
   const { subject = "" } = useParams();
@@ -26,14 +26,15 @@ export default function Trainer() {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState({ n: 0, ok: 0 });
+  const [why, setWhy] = useState({ reason: "", note: "" });
   const prev = useRef("");
 
   const load = useCallback(async () => {
     setBusy(true);
     try {
       const qs = new URLSearchParams({ subject, ...(topic && { topic }), ...(prev.current && { exclude: prev.current }) });
-      const r = await api<{ task: Task | null; left: number | null }>(`/trainer/next?${qs}`);
-      setTask(r.task); setLeft(r.left); setAnswer([]); setResult(null);
+      const r = await api<{ task: Task | null; left: number | null; reason: string; note: string }>(`/trainer/next?${qs}`);
+      setTask(r.task); setLeft(r.left); setAnswer([]); setResult(null); setWhy({ reason: r.reason, note: r.note });
       if (r.task) prev.current = r.task.id;
     } catch (e) { toast(e instanceof ApiError ? e.message : t.common.error, "err"); setTask(null); }
     finally { setBusy(false); }
@@ -93,6 +94,12 @@ export default function Trainer() {
       <AnimatePresence mode="wait">
         {task && (
           <motion.section key={task.id} className="glass panel trainer-card" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.2 }}>
+            {l.reason[why.reason] && (
+              <div className={`pick-reason ${why.reason}`}>
+                {why.reason === "review" ? <RotateCcw size={14} /> : <Target size={14} />} <b>{l.reason[why.reason]}</b>
+                {why.note && <span className="muted">· {l.lastTime}: <MathText text={why.note} /></span>}
+              </div>
+            )}
             <TaskView task={task} value={answer} onChange={result ? undefined : setAnswer} correct={result?.correct_answer} />
             {result && (
               <motion.div className={`verdict ${result.correct ? "ok" : "bad"}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
@@ -101,8 +108,10 @@ export default function Trainer() {
                 {!result.correct && task.kind === "short" && <span>{l.rightAnswer}: {result.correct_answer.join(" / ")}</span>}
               </motion.div>
             )}
+            {result?.mistake && <p className={`mistake-chip ${result.mistake}`}><RotateCcw size={13} /> {l.mistakeFeedback[result.mistake]}</p>}
             {result && <Solution text={result.solution} />}
             {result && <ExplainBox key={task.id} taskId={task.id} />}
+            {result && <ReportTask key={`r${task.id}`} taskId={task.id} />}
             <div className="trainer-actions">
               {!result ? <>
                 <button className="btn ghost" onClick={load} disabled={busy}><SkipForward size={15} /> {l.skip}</button>

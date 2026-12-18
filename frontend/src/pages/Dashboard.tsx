@@ -1,12 +1,12 @@
 import { motion } from "framer-motion";
-import { ArrowUpRight, Atom, BookOpenText, Calculator, Flame, Gauge, Target, Users, Zap, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Atom, BookOpenText, Calculator, Flame, Gauge, RotateCcw, Target, Users, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { QuoteCard } from "../components/Quote";
 import { useI18n } from "../i18n";
-import { pct, useSubjects, type Limits, type Stats } from "../learn";
+import { pct, useSubjects, type Limits, type MistakeSummary, type Stats } from "../learn";
 
 export const SUBJECT_ICONS: Record<string, LucideIcon> = { math: Calculator, russian: BookOpenText, physics: Atom };
 
@@ -17,10 +17,12 @@ export default function Dashboard() {
   const subjects = useSubjects();
   const [stats, setStats] = useState<Stats | null>(null);
   const [limits, setLimits] = useState<Limits | null>(null);
+  const [mistakes, setMistakes] = useState<MistakeSummary | null>(null);
   useEffect(() => {
     if (user!.role !== "student") return;
     api<Stats>("/stats").then(setStats).catch(() => {});
     api<Limits>("/me/limits").then(setLimits).catch(() => {});
+    api<MistakeSummary>("/mistakes/summary").then(setMistakes).catch(() => {});
   }, [user]);
   if (user!.role === "parent") return <Navigate to="/app/family" replace />;
 
@@ -84,6 +86,14 @@ export default function Dashboard() {
           </div>
         </section>
         <aside className="dash-side">
+          <section className={`glass panel mistakes-widget${mistakes?.due ? " due" : ""}`}>
+            <span className="panel-label mono row"><RotateCcw size={13} /> {d.mistakes.toUpperCase()}</span>
+            {mistakes && (mistakes.open || mistakes.resolved) ? <>
+              <b className="mistakes-due">{d.mistakesDue(mistakes.due)}</b>
+              <small className="muted">{d.mistakesOpen(mistakes.open, mistakes.resolved)}</small>
+              <Link className={`btn sm ${mistakes.due ? "primary" : "ghost"}`} to="/app/mistakes">{d.mistakesStart} <ArrowUpRight size={14} /></Link>
+            </> : <p className="muted">{d.mistakesEmpty}</p>}
+          </section>
           <QuoteCard />
           <section className="glass panel">
             <span className="panel-label mono">{d.weak.toUpperCase()}</span>

@@ -8,6 +8,14 @@ export type Task = {
   id: string; subject_id: string; topic_id: string | null; topic: string; part: string; kind: "single" | "multiple" | "short";
   text: string; image_url: string; options: string[]; points: number; difficulty: number;
 };
+export type AnswerResult = { correct: boolean; correct_answer: string[]; solution: string; left: number | null; mistake: "added" | "progress" | "resolved" | null };
+export type Mistake = {
+  id: string; task: Task; status: "open" | "resolved"; wrong_count: number; correct_streak: number; need: number; error_note: string;
+  skills: string[]; last_wrong_at: string; next_review_at: string; resolved_at: string | null;
+};
+export type MistakeSummary = { open: number; due: number; resolved: number };
+export type Mistakes = { summary: MistakeSummary; skills: { skill: string; open: number }[]; items: Mistake[] };
+export type ReviewNext = { task: Task | null; mistake: Mistake | null; kind: "" | "analog" | "original"; can_generate: boolean; left: number | null };
 export type Quota = { limit: number | null; used: number; left: number | null };
 export type Limits = { plan: Plan; daily_tasks: Quota; weekly_exams: Quota; daily_ai: Quota };
 export type TopicStats = { id: string; title: string; total: number; correct: number; accuracy: number | null; status: "new" | "weak" | "medium" | "strong" };

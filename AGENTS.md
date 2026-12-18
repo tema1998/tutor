@@ -12,3 +12,5 @@
 - Working copy uses CRLF (`core.autocrlf=true`): scripted text replacements must normalise line endings.
 - All user-facing text: `frontend/src/i18n/ru.ts` and `backend/app/i18n.py` — no hard-coded strings.
 - AI on Groq: `GROQ_API_KEY` enables task rewriting in the CSV import (`backend/app/ai_tasks.py`, prompts inside); `AI_PROVIDER=groq` for explanations. Tests mock `ai_tasks.groq_chat`.
+- Mistakes/analogs/adaptive trainer live in `backend/app/edu.py` (+ `routers/mistakes.py`, `content_ai.py`); tests in `tests/test_mistakes.py`. SQLite tests don't enforce FKs — flush a new Task before rows that reference it.
+- On Windows `uvicorn --reload` sometimes misses edits: restart the server after backend changes before live checks.

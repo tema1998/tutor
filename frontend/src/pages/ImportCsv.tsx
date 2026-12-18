@@ -15,6 +15,7 @@ export type Row = {
   options: string[]; answer: string[]; solution: string; points: number; source: string; is_published: boolean;
   img: "idle" | "loading" | "done" | "err"; preview: boolean; result?: { ok: boolean; error: string };
   ai?: "loading" | "err"; aiInfo?: AiInfo; orig?: Pick<Row, AiField>;
+  skills: string[]; difficulty?: number; option_notes: string[]; ai_meta?: Record<string, unknown>;
 };
 
 type AiStatus = "ok" | "mismatch" | "unchecked";
@@ -23,9 +24,12 @@ type AiInfo = {
   status: AiStatus; claimed: string; computed: string; solver: string; notes: string[]; changes: string;
   image_strategy: AiImage; image_note: string; option_notes: string[];
 };
-type AiOut = AiInfo & { kind: Kind; text: string; options: string[]; answer: string[]; solution: string; image_url: string };
-type AiField = "kind" | "text" | "image_url" | "options" | "answer" | "solution" | "source" | "img";
-const AI_FIELDS: AiField[] = ["kind", "text", "image_url", "options", "answer", "solution", "source", "img"];
+type AiOut = AiInfo & {
+  kind: Kind; text: string; options: string[]; answer: string[]; solution: string; image_url: string;
+  topic: string; skills: string[]; difficulty: number; meta: Record<string, unknown>;
+};
+type AiField = "kind" | "text" | "image_url" | "options" | "answer" | "solution" | "source" | "img" | "topic" | "skills" | "difficulty" | "option_notes" | "ai_meta";
+const AI_FIELDS: AiField[] = ["kind", "text", "image_url", "options", "answer", "solution", "source", "img", "topic", "skills", "difficulty", "option_notes", "ai_meta"];
 const pick = (r: Row) => Object.fromEntries(AI_FIELDS.map((k) => [k, r[k]])) as Pick<Row, AiField>;
 
 const PART_LEN: Record<string, number> = { A: 18, B: 12 };
@@ -73,7 +77,7 @@ function toRow(cols: string[]): Row {
     answer: get(6).split("|").map((s) => s.trim()).filter(Boolean)
       .map((a) => (kind === "short" ? a : String(+a - 1))), // CSV answers are 1-based option numbers
     solution: get(7), points: Math.min(10, Math.max(1, +get(8) || 1)), source: get(9), is_published: false,
-    img: /^https?:\/\//i.test(get(4)) ? "loading" : "idle", preview: false,
+    img: /^https?:\/\//i.test(get(4)) ? "loading" : "idle", preview: false, skills: [], option_notes: [],
   };
 }
 
@@ -98,10 +102,14 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
         subject_id: subject, topic: r.topic === "__new" ? "" : r.topic, part: rowPart(r.number), kind: isShort ? "short" : r.kind,
         text: r.text, image_url: r.image_url, options: isShort ? [] : r.options, answer: r.answer, solution: r.solution, hint: hint.trim(),
       } });
+      const known = topics.find((x) => x.title.toLowerCase() === res.topic.trim().toLowerCase());
+      if (res.topic && !known) setNewTopic((m) => ({ ...m, [i]: res.topic }));
       setRows((rs) => rs?.map((x, j) => (j !== i ? x : {
         ...x, orig: x.orig ?? pick(x), ai: undefined, aiInfo: res, result: undefined, preview: true,
         kind: res.kind, text: res.text, options: res.options, answer: res.answer, solution: res.solution,
         image_url: res.image_url, img: res.image_url ? "done" : "idle", source: c.aiSource,
+        topic: known ? known.title : res.topic ? "__new" : x.topic, skills: res.skills, difficulty: res.difficulty,
+        option_notes: res.option_notes, ai_meta: res.meta,
       })) ?? rs);
       return true;
     } catch (e) {
@@ -155,6 +163,8 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
         kind: rowPart(r.number) === "B" ? "short" : r.kind, text: r.text, image_url: r.image_url,
         options: r.kind === "short" || rowPart(r.number) === "B" ? [] : r.options,
         answer: r.answer, solution: r.solution, points: r.points, source: r.source, is_published: r.is_published,
+        skills: r.skills, difficulty: r.difficulty ?? null, option_notes: r.option_notes.length === r.options.length ? r.option_notes : [],
+        ai_meta: r.ai_meta ?? {}, origin: r.aiInfo ? "ai" : "import",
       }));
       const res = await api<{ index: number; ok: boolean; error: string }[]>("/admin/content/tasks/import", { body: { subject_id: subject, items } });
       setRows(rows.map((r, i) => {
@@ -205,7 +215,7 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
           </div>
           <small className="muted">{c.aiAbout}</small>
           {rows.map((r, i) => {
-            const d = rowDifficulty(r.number);
+            const d = r.difficulty ?? rowDifficulty(r.number);
             const part = rowPart(r.number);
             const isShort = r.kind === "short" || part === "B";
             return (
@@ -271,6 +281,11 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
                     </div>
                     <label className="field-label">{c.text}
                       <textarea className="text-area" rows={3} required maxLength={10000} value={r.text} onChange={(e) => patch(i, { text: e.target.value })} />
+                    </label>
+                    <label className="field-label">{c.skills}
+                      <input className="select" value={r.skills.join(", ")} maxLength={500}
+                        onChange={(e) => patch(i, { skills: e.target.value.split(",").map((s) => s.trimStart()) })}
+                        onBlur={() => patch(i, { skills: r.skills.map((s) => s.trim()).filter(Boolean) })} />
                     </label>
                     <label className="field-label">{c.imageUrl}
                       <ImageInput value={r.image_url} onChange={(url) => patch(i, { image_url: url, img: url ? "done" : "idle" })} />

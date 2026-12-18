@@ -2,6 +2,7 @@
 import random
 import uuid
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -14,7 +15,7 @@ from .edu_schemas import (
     DayStats, ExamPoint, ExamResult, Quota, ReviewItem, StatsOut, SubjectStats, TaskOut, TopicStats,
 )
 from .i18n import t
-from .models import AiRequest, Attempt, ExamSession, Subject, Task, Topic, User, now
+from .models import AiRequest, Attempt, ExamSession, Mistake, Subject, Task, Topic, User, now
 
 TZ = timezone(timedelta(hours=3))  # Belarus: UTC+3 all year
 FORECAST_WINDOW = 50  # recent trainer answers used for the forecast
@@ -82,7 +83,7 @@ async def _used(db: AsyncSession, user_id: uuid.UUID, key: str) -> int:
     today = day_start().astimezone(timezone.utc)
     if key == "daily_tasks":
         q = select(func.count()).select_from(Attempt).where(
-            Attempt.user_id == user_id, Attempt.source == "trainer", Attempt.created_at >= today)
+            Attempt.user_id == user_id, Attempt.source.in_(("trainer", "review")), Attempt.created_at >= today)
     elif key == "weekly_exams":
         q = select(func.count()).select_from(ExamSession).where(
             ExamSession.user_id == user_id, ExamSession.started_at >= now() - timedelta(days=7))
@@ -114,32 +115,177 @@ def after_one(q: Quota) -> int | None:
     return None if q.left is None else q.left - 1
 
 
+# ---- mistakes and analogs ----
+
+REVIEW_DAYS = (1, 3, 7)  # spacing after the 1st and 2nd correct answer
+RESOLVE_AT = 3  # spaced correct answers (on the task or its analogs) that close a mistake
+RECENT_SECONDS = 600  # don't show the same task again within 10 minutes
+
+
+@dataclass
+class PoolTask:
+    id: uuid.UUID
+    topic_id: uuid.UUID | None
+    cluster_id: uuid.UUID | None
+    skills: set[str]
+    difficulty: int
+
+
+async def task_pool(db: AsyncSession, subject_id: str) -> dict[uuid.UUID, PoolTask]:
+    rows = await db.execute(select(Task.id, Task.topic_id, Task.cluster_id, Task.skills, Task.difficulty)
+                            .where(Task.subject_id == subject_id, Task.is_published.is_(True)))
+    return {i: PoolTask(i, tp, cl, {x.lower() for x in sk or []}, d) for i, tp, cl, sk, d in rows}
+
+
+def analog_score(a: PoolTask, b: PoolTask) -> float | None:
+    """How good `b` is as an analog of `a`: same prototype group first, then shared skills within the topic."""
+    if a.id == b.id:
+        return None
+    cluster = bool(a.cluster_id and a.cluster_id == b.cluster_id)
+    topic = bool(a.topic_id and a.topic_id == b.topic_id)
+    overlap = len(a.skills & b.skills)
+    if not cluster and not (overlap >= 2 or (overlap >= 1 and topic)):
+        return None
+    return 10 * cluster + 3 * topic + 2 * overlap - abs(a.difficulty - b.difficulty)
+
+
+@dataclass
+class History:
+    last: dict[uuid.UUID, tuple[bool, datetime]]  # last attempt per task
+    rows: list[tuple[uuid.UUID, bool]]  # every attempt, oldest first
+
+
+async def history(db: AsyncSession, user_id: uuid.UUID, subject_id: str) -> History:
+    rows = (await db.execute(select(Attempt.task_id, Attempt.correct, Attempt.created_at)
+                             .where(Attempt.user_id == user_id, Attempt.subject_id == subject_id)
+                             .order_by(Attempt.created_at))).all()
+    return History(last={tid: (ok, aware(at)) for tid, ok, at in rows}, rows=[(tid, ok) for tid, ok, _ in rows])
+
+
+def best_analog(pool: dict[uuid.UUID, PoolTask], orig: PoolTask, h: History, exclude: set) -> uuid.UUID | None:
+    """Best analog the student hasn't solved correctly in the last 3 days; unseen ones get a bonus."""
+    fresh = now() - timedelta(days=3)
+    cands = []
+    for b in pool.values():
+        seen = h.last.get(b.id)
+        if b.id in exclude or (seen and seen[0] and seen[1] > fresh) or (seen and seen[1] > now() - timedelta(seconds=RECENT_SECONDS)):
+            continue
+        sc = analog_score(orig, b)
+        if sc is not None:
+            cands.append((sc + (2 if not seen else 0), random.random(), b.id))
+    return max(cands)[2] if cands else None
+
+
+def recently_seen(h: History, task_id: uuid.UUID) -> bool:
+    seen = h.last.get(task_id)
+    return bool(seen and seen[1] > now() - timedelta(seconds=RECENT_SECONDS))
+
+
+def mistake_origin(m: Mistake, pool: dict[uuid.UUID, PoolTask], difficulty: int = 2) -> PoolTask:
+    return pool.get(m.task_id) or PoolTask(m.task_id, m.topic_id, m.cluster_id, {x.lower() for x in m.skills}, difficulty)
+
+
+def error_note(task: Task, answer: list[str]) -> str:
+    """Which typical mistake the chosen wrong option stands for (from option_notes), '' if unknown."""
+    if task.kind == "short" or len(task.option_notes or []) != len(task.options):
+        return ""
+    notes = [task.option_notes[int(a)] for a in answer if a.isdigit() and int(a) < len(task.options) and a not in task.answer]
+    return "; ".join(n for n in notes if n and not n.lower().startswith("верно"))[:500]
+
+
+async def update_mistakes(db: AsyncSession, user_id: uuid.UUID, task: Task, answer: list[str], ok: bool) -> str | None:
+    """Wrong → open (or reopen) the mistake, due right away. Correct → a due mistake on this task or an analog
+    moves one step (1, 3, 7 days) and closes after RESOLVE_AT. Returns added | progress | resolved | None."""
+    if not ok:
+        m = await db.scalar(select(Mistake).where(Mistake.user_id == user_id, Mistake.task_id == task.id))
+        if not m:
+            m = Mistake(user_id=user_id, task_id=task.id, subject_id=task.subject_id, wrong_count=0)
+            db.add(m)
+        m.status, m.correct_streak, m.resolved_at = "open", 0, None
+        m.wrong_count = (m.wrong_count or 0) + 1
+        m.last_wrong_at = m.next_review_at = now()
+        m.topic_id, m.cluster_id, m.skills = task.topic_id, task.cluster_id, list(task.skills or [])
+        m.error_note = error_note(task, answer) or m.error_note or ""
+        return "added"
+    skills = {x.lower() for x in task.skills or []}
+    result = None
+    for m in await db.scalars(select(Mistake).where(Mistake.user_id == user_id, Mistake.subject_id == task.subject_id,
+                                                    Mistake.status == "open")):
+        related = (m.task_id == task.id or (task.cluster_id and m.cluster_id == task.cluster_id)
+                   or (m.topic_id and m.topic_id == task.topic_id and skills & {x.lower() for x in m.skills}))
+        if not related or aware(m.next_review_at) > now():
+            continue
+        m.correct_streak += 1
+        if m.correct_streak >= RESOLVE_AT:
+            m.status, m.resolved_at, result = "resolved", now(), "resolved"
+        else:
+            m.next_review_at = now() + timedelta(days=REVIEW_DAYS[m.correct_streak - 1])
+            result = result or "progress"
+    return result
+
+
+async def record_answer(db: AsyncSession, user: User, task: Task, answer: list[str], ok: bool, source: str) -> str | None:
+    db.add(Attempt(user_id=user.id, task_id=task.id, subject_id=task.subject_id, topic_id=task.topic_id,
+                   source=source, answer=answer, correct=ok))
+    return await update_mistakes(db, user.id, task, answer, ok)
+
+
+async def due_mistakes(db: AsyncSession, user_id: uuid.UUID, subject_id: str | None = None, due_only: bool = True,
+                       topic_id: uuid.UUID | None = None, limit: int = 30) -> list[Mistake]:
+    q = select(Mistake).where(Mistake.user_id == user_id, Mistake.status == "open")
+    if subject_id:
+        q = q.where(Mistake.subject_id == subject_id)
+    if topic_id:
+        q = q.where(Mistake.topic_id == topic_id)
+    if due_only:
+        q = q.where(Mistake.next_review_at <= now())
+    return list(await db.scalars(q.order_by(Mistake.next_review_at).limit(limit)))
+
+
 # ---- trainer ----
+
+@dataclass
+class Pick:
+    task: Task | None
+    reason: str = ""  # review | weak | new | repeat
+    note: str = ""
+
 
 async def pick_task(
     db: AsyncSession, user: User, subject_id: str, topic_id: uuid.UUID | None, exclude: uuid.UUID | None,
-) -> Task | None:
-    """New tasks first, then ones answered wrong last time, then the longest-unseen third."""
-    q = select(Task.id).where(Task.subject_id == subject_id, Task.is_published.is_(True))
-    if topic_id:
-        q = q.where(Task.topic_id == topic_id)
-    ids = set(await db.scalars(q))
-    if exclude and len(ids) > 1:
-        ids.discard(exclude)
-    if not ids:
-        return None
-    last: dict[uuid.UUID, tuple[bool, datetime]] = {}
-    rows = await db.execute(
-        select(Attempt.task_id, Attempt.correct, Attempt.created_at)
-        .where(Attempt.user_id == user.id, Attempt.subject_id == subject_id).order_by(Attempt.created_at)
-    )
-    for tid, ok, at in rows:
-        if tid in ids:
-            last[tid] = (ok, aware(at))
-    unseen = [i for i in ids if i not in last]
-    wrong = [i for i in ids if i in last and not last[i][0]]
-    stale = sorted(last, key=lambda i: last[i][1])[: max(1, len(last) // 3)]
-    return await db.get(Task, random.choice(unseen or wrong or stale))
+) -> Pick:
+    """Due mistake reviews first (an analog, else the task itself), then unseen tasks on weak skills, then unseen
+    tasks, then ones answered wrong last time, then the longest-unseen third."""
+    pool = await task_pool(db, subject_id)
+    scope = {i: p for i, p in pool.items() if not topic_id or p.topic_id == topic_id}
+    if exclude and len(scope) > 1:
+        scope.pop(exclude, None)
+    if not scope:
+        return Pick(None)
+    h = await history(db, user.id, subject_id)
+
+    for m in await due_mistakes(db, user.id, subject_id, topic_id=topic_id):
+        aid = best_analog(scope, mistake_origin(m, pool), h, {exclude, m.task_id})
+        if not aid and m.task_id in scope and not recently_seen(h, m.task_id):
+            aid = m.task_id
+        if aid:
+            return Pick(await db.get(Task, aid), "review", m.error_note)
+
+    by_skill: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for tid, ok in h.rows[-300:]:
+        for sk in pool[tid].skills if tid in pool else ():
+            by_skill[sk][0] += 1
+            by_skill[sk][1] += ok
+    weak = {sk for sk, (n, c) in by_skill.items() if n >= 2 and c / n < 0.6}
+    unseen = [i for i in scope if i not in h.last]
+    weak_unseen = [i for i in unseen if scope[i].skills & weak]
+    wrong = [i for i in scope if i in h.last and not h.last[i][0]]
+    seen = [i for i in scope if i in h.last]
+    stale = sorted(seen, key=lambda i: h.last[i][1])[: max(1, len(seen) // 3)]
+    for ids, reason in ((weak_unseen, "weak"), (unseen, "new"), (wrong, "repeat"), (stale, "repeat")):
+        if ids:
+            return Pick(await db.get(Task, random.choice(ids)), reason)
+    return Pick(None)
 
 
 # ---- exams ----
@@ -164,6 +310,7 @@ async def finish_exam(db: AsyncSession, s: ExamSession) -> None:
         if ans:
             db.add(Attempt(user_id=s.user_id, task_id=task.id, subject_id=task.subject_id, topic_id=task.topic_id,
                            session_id=s.id, source="exam", answer=ans, correct=ok))
+            await update_mistakes(db, s.user_id, task, ans, ok)
     s.points, s.max_points, s.correct, s.total = points, max_points, correct, total
     s.score = round(100 * points / max_points) if max_points else 0
     s.finished_at = min(now(), aware(s.deadline))

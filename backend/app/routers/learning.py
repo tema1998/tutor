@@ -6,15 +6,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import edu
-from ..ai import ExplainRequest, get_ai
+from ..ai import ExplainRequest, get_ai, track, usage_row
 from ..billing import current_plan
 from ..db import get_db
 from ..deps import current_user, own_student
 from ..edu_schemas import (
-    AnswerIn, AnswerOut, ExplainIn, ExplainOut, LimitsOut, NextTaskOut, StatsOut, SubjectOut, TopicOut,
+    AnswerIn, AnswerOut, ExplainIn, ExplainOut, LimitsOut, NextTaskOut, ReportIn, StatsOut, SubjectOut, TopicOut,
 )
 from ..i18n import t
-from ..models import AiRequest, Attempt, ExamVariant, Subject, Task, Topic, User
+from ..models import Attempt, ExamVariant, Subject, Task, TaskReport, Topic, User
 from ..ratelimit import rate_limit
 from ..schemas import plan_out
 
@@ -55,8 +55,9 @@ async def next_task(
     q = await edu.quota(db, user, "daily_tasks")
     if q.left == 0:
         return NextTaskOut(task=None, left=0)
-    task = await edu.pick_task(db, user, subject, topic, exclude)
-    return NextTaskOut(task=(await edu.task_out(db, [task]))[0] if task else None, left=q.left)
+    pick = await edu.pick_task(db, user, subject, topic, exclude)
+    return NextTaskOut(task=(await edu.task_out(db, [pick.task]))[0] if pick.task else None, left=q.left,
+                       reason=pick.reason, note=pick.note)
 
 
 @router.post("/trainer/answer", response_model=AnswerOut)
@@ -67,10 +68,24 @@ async def answer(data: AnswerIn, user: User = Depends(current_user), db: AsyncSe
     q = await edu.spend(db, user, "daily_tasks")
     ans = edu.clean_answer(task, data.answer)
     ok = edu.check(task, ans)
-    db.add(Attempt(user_id=user.id, task_id=task.id, subject_id=task.subject_id, topic_id=task.topic_id,
-                   source="trainer", answer=ans, correct=ok))
+    mistake = await edu.record_answer(db, user, task, ans, ok, data.mode)
     await db.commit()
-    return AnswerOut(correct=ok, correct_answer=task.answer, solution=task.solution, left=edu.after_one(q))
+    return AnswerOut(correct=ok, correct_answer=task.answer, solution=task.solution, left=edu.after_one(q), mistake=mistake)
+
+
+@router.post("/tasks/{tid}/report", status_code=204, dependencies=[Depends(rate_limit(10, 600))])
+async def report(tid: uuid.UUID, data: ReportIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """«Ошибка в задаче»: one open report per user and task (a repeated one updates it)."""
+    task = await db.get(Task, tid)
+    if not task:
+        raise HTTPException(404, t("task_not_found"))
+    r = await db.scalar(select(TaskReport).where(TaskReport.user_id == user.id, TaskReport.task_id == tid,
+                                                 TaskReport.status == "new"))
+    if not r:
+        r = TaskReport(user_id=user.id, task_id=tid)
+        db.add(r)
+    r.reason, r.message = data.reason, data.message.strip()
+    await db.commit()
 
 
 @router.post("/tasks/{tid}/explain", response_model=ExplainOut, dependencies=[Depends(rate_limit(20))])
@@ -91,11 +106,12 @@ async def explain(tid: uuid.UUID, data: ExplainIn, user: User = Depends(current_
     req = ExplainRequest(subject=subject.name if subject else task.subject_id, text=task.text, options=task.options,
                          correct=task.answer, solution=task.solution, student_answer=last.answer, question=data.question.strip())
     try:
-        text = await ai.explain(req)
+        with track() as usage:
+            text = await ai.explain(req)
     except Exception:
         log.exception("ai explain failed task=%s", tid)
         raise HTTPException(502, t("ai_failed"))
-    db.add(AiRequest(user_id=user.id, task_id=task.id))
+    db.add(usage_row(usage, "explain", user.id, task.id))
     await db.commit()
     return ExplainOut(text=text, left=edu.after_one(q), demo=ai.demo)
 

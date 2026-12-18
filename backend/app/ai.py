@@ -7,6 +7,8 @@ no AI in production.
 import asyncio
 import logging
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -60,6 +62,13 @@ class Provider(Protocol):
     async def explain(self, req: ExplainRequest) -> str: ...
 
 
+def usage_row(u: "Usage", kind: str, user_id=None, task_id=None):
+    from .models import AiRequest
+
+    return AiRequest(user_id=user_id, task_id=task_id, kind=kind, model=u.model, prompt_tokens=u.prompt_tokens,
+                     completion_tokens=u.completion_tokens, cost_micros=u.cost_micros)
+
+
 class Stub:
     """Development stand-in: answers from the stored solution so the whole flow can be tried without an API key."""
     name, demo = "stub", True
@@ -76,6 +85,50 @@ class Stub:
             lines.append(f"Твой вопрос: «{req.question}». Когда ИИ-репетитор будет подключён, здесь появится персональный ответ.")
         lines.append("Совет: на ЦТ сначала реши задание сам, а варианты ответа используй для проверки.")
         return "\n\n".join(lines)
+
+
+# USD per 1M tokens (input, output) — Groq price list; unknown models are counted at zero cost
+PRICES: dict[str, tuple[float, float]] = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+    "qwen/qwen3.8-27b": (0.80, 4.00),
+}
+
+
+@dataclass
+class Usage:
+    calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_micros: int = 0
+    models: set[str] = field(default_factory=set)
+
+    def add(self, model: str, usage: dict[str, Any]) -> None:
+        p, c = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+        pin, pout = PRICES.get(model, (0.0, 0.0))
+        self.calls += 1
+        self.prompt_tokens += p
+        self.completion_tokens += c
+        self.cost_micros += round(p * pin + c * pout)  # tokens × USD/1M = micro-dollars
+        self.models.add(model)
+
+    @property
+    def model(self) -> str:
+        return ", ".join(sorted(self.models))[:80]
+
+
+_usage: ContextVar[Usage | None] = ContextVar("ai_usage", default=None)
+
+
+@contextmanager
+def track():
+    """Collect token usage of every groq_chat call inside the block (including concurrent sub-tasks)."""
+    u = Usage()
+    token = _usage.set(u)
+    try:
+        yield u
+    finally:
+        _usage.reset(token)
 
 
 async def groq_chat(
@@ -113,7 +166,10 @@ async def groq_chat(
         if r.is_error:
             log.warning("groq %s %s: %s", body["model"], r.status_code, r.text[:500])
         r.raise_for_status()
-    return r.json()["choices"][0]["message"]
+    data = r.json()
+    if (u := _usage.get()) is not None:
+        u.add(body["model"], data.get("usage") or {})
+    return data["choices"][0]["message"]
 
 
 class Groq:

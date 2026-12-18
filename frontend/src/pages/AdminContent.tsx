@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, FileUp, Plus, Save, Search, Shuffle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, Eye, FileUp, Flag, Layers, Loader2, Plus, Save, Search, Shuffle, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Field } from "../components/bits";
@@ -15,13 +15,18 @@ type TopicA = { id: string; subject_id: string; title: string; position: number;
 type TaskA = {
   id: string; subject_id: string; topic_id: string | null; part: "A" | "B"; kind: "single" | "multiple" | "short"; text: string;
   image_url: string; options: string[]; answer: string[]; solution: string; difficulty: number; points: number; source: string; is_published: boolean;
+  skills: string[]; option_notes: string[]; cluster_id: string | null; origin?: "manual" | "import" | "ai"; reports?: number;
+  ai_meta?: { status?: "ok" | "mismatch" | "unchecked"; claimed?: string; computed?: string; solver?: string; notes?: string[]; changes?: string; answer_expr?: string; image_note?: string };
 };
+type ReportA = { id: string; task_id: string; task_text: string; subject_id: string; user: string; reason: string; message: string; status: string; created_at: string };
+type UsageRow = { key: string; requests: number; prompt_tokens: number; completion_tokens: number; cost_usd: number };
+type Usage = { days: number; total: UsageRow; by_kind: UsageRow[]; by_day: UsageRow[] };
 type VariantA = { id: string; subject_id: string; title: string; description: string; minutes: number; task_ids: string[]; is_published: boolean; sessions: number };
 
 const PAGE = 20;
 const blank = (subject_id: string, topic_id: string | null): Omit<TaskA, "id"> => ({
   subject_id, topic_id, part: "A", kind: "single", text: "", image_url: "", options: ["", "", "", "", ""], answer: [],
-  solution: "", difficulty: 1, points: 1, source: "", is_published: false,
+  solution: "", difficulty: 1, points: 1, source: "", is_published: false, skills: [], option_notes: [], cluster_id: null,
 });
 
 function useFail() {
@@ -38,7 +43,7 @@ export default function AdminContent() {
   const [subjects, setSubjects] = useState<SubjectA[]>([]);
   const [subject, setSubject] = useState("");
   const [topics, setTopics] = useState<TopicA[]>([]);
-  const [tab, setTab] = useState<"tasks" | "variants" | "topics">("tasks");
+  const [tab, setTab] = useState<"tasks" | "variants" | "topics" | "reports" | "ai">("tasks");
   const loadSubjects = useCallback(() => api<SubjectA[]>("/admin/content/subjects").then((r) => { setSubjects(r); setSubject((s) => s || r[0]?.id || ""); }).catch(fail), [fail]);
   const loadTopics = useCallback(() => { if (subject) api<TopicA[]>(`/admin/content/topics?subject_id=${subject}`).then(setTopics).catch(fail); }, [subject, fail]);
   useEffect(() => { loadSubjects(); }, [loadSubjects]);
@@ -59,7 +64,7 @@ export default function AdminContent() {
           {subjects.map((s) => <button key={s.id} role="tab" aria-selected={s.id === subject} className={`${s.id === subject ? "active" : ""}${s.is_active ? "" : " off"}`} onClick={() => setSubject(s.id)}>{s.name}</button>)}
         </div>
         <div className="seg" role="tablist">
-          {(["tasks", "variants", "topics"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{c[k]}</button>)}
+          {(["tasks", "variants", "topics", "reports", "ai"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{c[k]}</button>)}
         </div>
       </div>
       {subj && (
@@ -74,6 +79,8 @@ export default function AdminContent() {
       {subject && tab === "tasks" && <Tasks key={subject} subject={subject} topics={topics} onChange={() => { loadSubjects(); loadTopics(); }} />}
       {subject && tab === "variants" && <Variants key={subject} subject={subject} minutes={subj?.exam_minutes ?? 120} onChange={loadSubjects} />}
       {subj && tab === "topics" && <Topics key={subject} subject={subj} topics={topics} onChange={() => { loadSubjects(); loadTopics(); }} />}
+      {tab === "reports" && <Reports topics={topics} onChange={() => { loadSubjects(); loadTopics(); }} />}
+      {tab === "ai" && <AiUsage />}
     </div>
   );
 }
@@ -82,7 +89,10 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
   const { t } = useI18n();
   const c = t.content;
   const fail = useFail();
-  const [filter, setFilter] = useState({ topic: "", part: "", status: "", q: "" });
+  const [filter, setFilter] = useState({ topic: "", part: "", status: "", q: "", origin: "", flag: "" });
+  const [cluster, setCluster] = useState("");
+  const [classifying, setClassifying] = useState(false);
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<TaskA[]>([]);
@@ -94,15 +104,29 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
     if (filter.topic === "none") qs.set("no_topic", "true"); else if (filter.topic) qs.set("topic_id", filter.topic);
     if (filter.part) qs.set("part", filter.part);
     if (filter.status) qs.set("published", String(filter.status === "published"));
+    if (filter.origin) qs.set("origin", filter.origin);
+    if (filter.flag) qs.set(filter.flag, "true");
+    if (cluster) qs.set("cluster_id", cluster);
     api<{ items: TaskA[]; total: number }>(`/admin/content/tasks?${qs}`).then((r) => { setItems(r.items); setTotal(r.total); }).catch(fail);
-  }, [subject, filter.topic, filter.part, filter.status, query, page, fail]);
+  }, [subject, filter.topic, filter.part, filter.status, filter.origin, filter.flag, cluster, query, page, fail]);
+  const classifyAll = async () => {
+    setClassifying(true);
+    let ok = 0;
+    for (const x of items) {
+      try { await api(`/admin/content/tasks/${x.id}/classify`, { method: "POST" }); ok++; } catch (e) { fail(e); break; }
+    }
+    setClassifying(false);
+    toast(c.classifyDone(ok, items.length), ok ? "ok" : "err");
+    load(); onChange();
+  };
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const x = setTimeout(() => { setPage(0); setQuery(filter.q.trim()); }, 300); return () => clearTimeout(x); }, [filter.q]);
   const topicName = Object.fromEntries(topics.map((x) => [x.id, x.title]));
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
   if (importing) return <ImportCsv subject={subject} topics={topics} onClose={(changed) => { setImporting(false); if (changed) { load(); onChange(); } }} />;
-  if (editing) return <TaskEditor task={editing} topics={topics} onClose={(changed) => { setEditing(null); if (changed) { load(); onChange(); } }} />;
+  if (editing) return <TaskEditor task={editing} topics={topics} onClose={(changed) => { setEditing(null); if (changed) { load(); onChange(); } }}
+    onGroup={(cid) => { setEditing(null); setPage(0); setCluster(cid); onChange(); }} />;
   return (
     <section className="glass panel">
       <div className="panel-top content-filters">
@@ -117,17 +141,41 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
         <select className="select" value={filter.status} onChange={(e) => { setPage(0); setFilter({ ...filter, status: e.target.value }); }}>
           <option value="">{c.anyStatus}</option><option value="published">{c.published}</option><option value="draft">{c.draft}</option>
         </select>
+        <select className="select" value={filter.origin} onChange={(e) => { setPage(0); setFilter({ ...filter, origin: e.target.value }); }}>
+          <option value="">{c.anyOrigin}</option>{Object.entries(c.origins).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <select className="select" value={filter.flag} onChange={(e) => { setPage(0); setFilter({ ...filter, flag: e.target.value }); }}>
+          <option value="">—</option><option value="reported">{c.withReports}</option><option value="no_skills">{c.noSkills}</option>
+        </select>
         <button className="btn sm ghost" onClick={() => setImporting(true)}><FileUp size={15} /> {c.importCsv}</button>
         <button className="btn sm primary" onClick={() => setEditing(blank(subject, filter.topic && filter.topic !== "none" ? filter.topic : null))}><Plus size={15} /> {c.newTask}</button>
       </div>
+      {(cluster || (filter.flag === "no_skills" && items.length > 0)) && (
+        <div className="row content-stats">
+          {cluster && <><span className="badge accent"><Layers size={12} /> {c.groupFilter}</span><button className="btn sm ghost" onClick={() => setCluster("")}><X size={13} /> {c.groupClear}</button></>}
+          {filter.flag === "no_skills" && items.length > 0 && (
+            <button className="btn sm primary" disabled={classifying} onClick={classifyAll} title={c.classifyHint}>
+              {classifying ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {c.classifyAll(items.length)}
+            </button>
+          )}
+        </div>
+      )}
       <div className="table-wrap">
         <table className="admin-table task-table">
           <tbody>
             {items.map((x) => (
               <tr key={x.id} className={x.is_published ? "" : "off"} onClick={() => setEditing(x)}>
                 <td className="mono">{x.part}</td>
-                <td className="task-cell"><b><MathText text={x.text.length > 140 ? x.text.slice(0, 140) + "…" : x.text} /></b><small>{x.topic_id ? topicName[x.topic_id] : c.noTopic} · {c.kinds[x.kind]}</small></td>
-                <td>{x.is_published ? <span className="badge ok">{c.published}</span> : <span className="badge">{c.draft}</span>}</td>
+                <td className="task-cell"><b><MathText text={x.text.length > 140 ? x.text.slice(0, 140) + "…" : x.text} /></b>
+                  <small>{x.topic_id ? topicName[x.topic_id] : c.noTopic} · {c.kinds[x.kind]} · {c.difficulties[x.difficulty]}</small>
+                  {!!x.skills.length && <span className="skill-chips tight">{x.skills.map((s) => <span key={s} className="chip sm">{s}</span>)}</span>}
+                </td>
+                <td className="task-badges">
+                  {x.is_published ? <span className="badge ok">{c.published}</span> : <span className="badge">{c.draft}</span>}
+                  {x.origin === "ai" && <span className={`badge ${x.ai_meta?.status === "ok" ? "ok" : x.ai_meta?.status === "mismatch" ? "bad" : ""}`}><Sparkles size={11} /> {c.origins.ai}</span>}
+                  {x.cluster_id && <span className="badge" title={c.group}><Layers size={11} /></span>}
+                  {!!x.reports && <span className="badge bad"><Flag size={11} /> {x.reports}</span>}
+                </td>
               </tr>
             ))}
             {!items.length && <tr><td colSpan={3} className="muted empty">{c.noTasks}</td></tr>}
@@ -144,7 +192,7 @@ function Tasks({ subject, topics, onChange }: { subject: string; topics: TopicA[
   );
 }
 
-function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">; topics: TopicA[]; onClose: (changed: boolean) => void }) {
+function TaskEditor({ task, topics, onClose, onGroup }: { task: TaskA | Omit<TaskA, "id">; topics: TopicA[]; onClose: (changed: boolean) => void; onGroup?: (cluster: string) => void }) {
   const { t } = useI18n();
   const c = t.content;
   const toast = useToast();
@@ -153,9 +201,40 @@ function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">
   const [shortText, setShortText] = useState(task.kind === "short" ? task.answer.join("; ") : "");
   const [preview, setPreview] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [skillsText, setSkillsText] = useState((task.skills ?? []).join(", "));
+  const [aiBusy, setAiBusy] = useState("");
+  const [changed, setChanged] = useState(false);
   const id = "id" in task ? task.id : null;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF({ ...f, [k]: v });
-  const body = () => ({ ...f, answer: f.kind === "short" ? shortText.split(";").map((s) => s.trim()).filter(Boolean) : f.answer, options: f.kind === "short" ? [] : f.options });
+  const notes = f.options.map((_, i) => f.option_notes?.[i] ?? "");
+  const body = () => ({
+    ...f, answer: f.kind === "short" ? shortText.split(";").map((s) => s.trim()).filter(Boolean) : f.answer, options: f.kind === "short" ? [] : f.options,
+    skills: skillsText.split(",").map((s) => s.trim()).filter(Boolean), option_notes: f.kind !== "short" && notes.some(Boolean) ? notes : [],
+  });
+
+  const classify = async () => {
+    if (!id) return;
+    setAiBusy("classify");
+    try {
+      const x = await api<TaskA>(`/admin/content/tasks/${id}/classify`, { method: "POST" });
+      setF({ ...f, topic_id: x.topic_id, skills: x.skills, difficulty: x.difficulty, option_notes: x.option_notes });
+      setSkillsText(x.skills.join(", ")); setChanged(true); toast(c.saved);
+    } catch (e) { fail(e); }
+    finally { setAiBusy(""); }
+  };
+  const analogs = async (n = 3) => {
+    if (!id) return;
+    let ok = 0, group = f.cluster_id;
+    for (let i = 1; i <= n; i++) {
+      setAiBusy(c.analogsProgress(i, n));
+      try { const r = await api<{ task: TaskA; status: string }>(`/admin/content/tasks/${id}/analog`, { body: {} }); ok++; group = r.task.cluster_id; }
+      catch (e) { fail(e); }
+    }
+    setAiBusy("");
+    setF((x) => ({ ...x, cluster_id: group })); setChanged(true);
+    toast(c.analogsDone(ok, n), ok ? "ok" : "err");
+    if (ok && group) onGroup?.(group);
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,7 +256,7 @@ function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">
         <h2>{id ? c.editTask : c.newTask}</h2>
         <div className="row">
           <button type="button" className={`btn sm ${preview ? "primary" : "ghost"}`} onClick={() => setPreview(!preview)}><Eye size={14} /> {c.preview}</button>
-          <button type="button" className="icon-btn" onClick={() => onClose(false)} aria-label={t.common.cancel}><X size={17} /></button>
+          <button type="button" className="icon-btn" onClick={() => onClose(changed)} aria-label={t.common.cancel}><X size={17} /></button>
         </div>
       </div>
       {preview ? (
@@ -196,6 +275,29 @@ function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">
             {[1, 2, 3].map((d) => <option key={d} value={d}>{c.difficulties[d]}</option>)}</select></label>
           <label className="field-label">{c.points}<input className="select" type="number" min={1} max={10} value={f.points} onChange={(e) => set("points", +e.target.value || 1)} /></label>
         </div>
+        <div className="ai-tools row">
+          <button type="button" className="btn sm ghost" disabled={!id || !!aiBusy} title={id ? c.classifyHint : c.saveFirst} onClick={classify}>
+            {aiBusy === "classify" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {c.classify}
+          </button>
+          <button type="button" className="btn sm ghost" disabled={!id || !!aiBusy} title={id ? c.analogsHint : c.saveFirst} onClick={() => analogs(3)}>
+            {aiBusy && aiBusy !== "classify" ? <Loader2 size={14} className="spin" /> : <Copy size={14} />} {c.analogs}
+          </button>
+          {aiBusy && aiBusy !== "classify" && <small className="muted">{aiBusy}</small>}
+          {f.cluster_id && <>
+            <span className="badge"><Layers size={12} /> {c.group}</span>
+            {onGroup && <button type="button" className="btn sm ghost" onClick={() => onGroup(f.cluster_id!)}>{c.groupShow}</button>}
+            <button type="button" className="btn sm ghost" onClick={() => set("cluster_id", null)}><X size={13} /> {c.groupDetach}</button>
+          </>}
+        </div>
+        {f.ai_meta?.status && (
+          <div className={`ai-info ${f.ai_meta.status}`}>
+            <strong>{c.aiMeta}: {c.aiStatus[f.ai_meta.status]}</strong>
+            <small className="muted">{c.aiCheck(f.ai_meta.claimed ?? "", f.ai_meta.computed ?? "", f.ai_meta.solver ?? "")}{f.ai_meta.answer_expr ? ` · ${c.aiFormula}: ${f.ai_meta.answer_expr}` : ""}</small>
+            {f.ai_meta.changes && <span>{f.ai_meta.changes}</span>}
+            {f.ai_meta.notes?.map((n, k) => <span key={k} className="csv-err">{n}</span>)}
+            {f.ai_meta.image_note && <span><b>{c.aiDraw}:</b> {f.ai_meta.image_note}</span>}
+          </div>
+        )}
         <label className="field-label">{c.text}<textarea className="text-area" rows={5} required maxLength={10000} value={f.text} onChange={(e) => set("text", e.target.value)} /></label>
         <small className="muted">{c.textHint}</small>
         <label className="field-label">{c.imageUrl}
@@ -210,14 +312,17 @@ function TaskEditor({ task, topics, onClose }: { task: TaskA | Omit<TaskA, "id">
               <div className="option-edit" key={i}>
                 <input type={f.kind === "single" ? "radio" : "checkbox"} name="correct" checked={f.answer.includes(String(i))} onChange={() => markCorrect(i)} aria-label={c.correctMark} />
                 <input className="select grow" value={o} placeholder={c.option(i + 1)} maxLength={1000} onChange={(e) => set("options", f.options.map((x, j) => (j === i ? e.target.value : x)))} />
+                <input className="select option-note" value={notes[i]} placeholder={c.optionNote} maxLength={300} onChange={(e) => set("option_notes", notes.map((x, j) => (j === i ? e.target.value : x)))} />
                 <button type="button" className="icon-btn sm-btn" disabled={f.options.length <= 2} aria-label={t.common.delete}
-                  onClick={() => setF({ ...f, options: f.options.filter((_, j) => j !== i), answer: f.answer.filter((a) => a !== String(i)).map((a) => (+a > i ? String(+a - 1) : a)) })}><X size={14} /></button>
+                  onClick={() => setF({ ...f, options: f.options.filter((_, j) => j !== i), option_notes: notes.filter((_, j) => j !== i), answer: f.answer.filter((a) => a !== String(i)).map((a) => (+a > i ? String(+a - 1) : a)) })}><X size={14} /></button>
               </div>
             ))}
             {f.options.length < 10 && <button type="button" className="btn sm ghost" onClick={() => set("options", [...f.options, ""])}><Plus size={14} /> {c.addOption}</button>}
           </div>
         )}
         <label className="field-label">{c.solution}<textarea className="text-area" rows={4} maxLength={20000} value={f.solution} onChange={(e) => set("solution", e.target.value)} /></label>
+        <label className="field-label">{c.skills}<input className="select" value={skillsText} maxLength={500} onChange={(e) => setSkillsText(e.target.value)} /></label>
+        <small className="muted">{c.skillsHint}</small>
         <Field label={c.source} maxLength={200} value={f.source} onChange={(e) => set("source", e.target.value)} />
       </>}
       <label className="check"><input type="checkbox" checked={f.is_published} onChange={(e) => set("is_published", e.target.checked)} /><span>{c.publish}</span></label>
@@ -400,5 +505,89 @@ function Topics({ subject, topics, onChange }: { subject: SubjectA; topics: Topi
         </form>
       </section>
     </div>
+  );
+}
+
+function Reports({ topics, onChange }: { topics: TopicA[]; onChange: () => void }) {
+  const { t } = useI18n();
+  const c = t.content;
+  const fail = useFail();
+  const toast = useToast();
+  const [status, setStatus] = useState("new");
+  const [items, setItems] = useState<ReportA[]>([]);
+  const [editing, setEditing] = useState<TaskA | null>(null);
+  const load = useCallback(() => api<ReportA[]>(`/admin/content/reports?status=${status}`).then(setItems).catch(fail), [status, fail]);
+  useEffect(() => { load(); }, [load]);
+  const setReport = async (r: ReportA, s: string) => {
+    try { await api(`/admin/content/reports/${r.id}`, { method: "PATCH", body: { status: s } }); toast(c.saved); load(); } catch (e) { fail(e); }
+  };
+  const open = async (r: ReportA) => { try { setEditing(await api<TaskA>(`/admin/content/tasks/${r.task_id}`)); } catch (e) { fail(e); } };
+
+  if (editing) return <TaskEditor task={editing} topics={topics} onClose={(changed) => { setEditing(null); if (changed) { load(); onChange(); } }} />;
+  return (
+    <section className="glass panel">
+      <div className="panel-top">
+        <h2>{c.reports}</h2>
+        <div className="seg" role="tablist">
+          {Object.entries(c.reportStatus).map(([k, v]) => <button key={k} role="tab" aria-selected={status === k} className={status === k ? "active" : ""} onClick={() => setStatus(k)}>{v}</button>)}
+        </div>
+      </div>
+      {items.map((r) => (
+        <div key={r.id} className="report-row">
+          <div className="grow">
+            <div className="row"><span className="badge bad"><Flag size={11} /> {c.reportReasons[r.reason] ?? r.reason}</span><small className="muted">{r.user} · {new Date(r.created_at).toLocaleString("ru-RU")}</small></div>
+            {r.message && <p className="report-msg">{r.message}</p>}
+            <small className="muted"><MathText text={r.task_text.length > 160 ? r.task_text.slice(0, 160) + "…" : r.task_text} /></small>
+          </div>
+          <div className="row">
+            <button className="btn sm ghost" onClick={() => open(r)}><Eye size={14} /> {c.reportOpen}</button>
+            {r.status !== "fixed" && <button className="btn sm primary" onClick={() => setReport(r, "fixed")}><Check size={14} /> {c.reportFixed}</button>}
+            {r.status !== "rejected" && <button className="btn sm ghost" onClick={() => setReport(r, "rejected")}><X size={14} /> {c.reportReject}</button>}
+          </div>
+        </div>
+      ))}
+      {!items.length && <p className="muted">{c.reportsEmpty}</p>}
+    </section>
+  );
+}
+
+function AiUsage() {
+  const { t, locale } = useI18n();
+  const c = t.content;
+  const fail = useFail();
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState<Usage | null>(null);
+  useEffect(() => { api<Usage>(`/admin/content/ai-usage?days=${days}`).then(setData).catch(fail); }, [days, fail]);
+  const usd = (v: number) => v.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const num = (v: number) => v.toLocaleString(locale);
+  const max = Math.max(0.0001, ...(data?.by_day ?? []).map((d) => d.cost_usd));
+  return (
+    <section className="glass panel">
+      <div className="panel-top">
+        <h2>{c.ai}</h2>
+        <div className="seg" role="tablist">
+          {[7, 30, 90].map((d) => <button key={d} role="tab" aria-selected={days === d} className={days === d ? "active" : ""} onClick={() => setDays(d)}>{c.usageDays(d)}</button>)}
+        </div>
+      </div>
+      {data && (data.total.requests ? <>
+        <div className="table-wrap">
+          <table className="admin-table">
+            <thead><tr><th></th><th>{c.usageRequests}</th><th>{c.usageTokens}</th><th>{c.usageCost}</th></tr></thead>
+            <tbody>
+              {data.by_kind.map((r) => <tr key={r.key}><td>{c.usageKinds[r.key] ?? r.key}</td><td>{num(r.requests)}</td><td>{num(r.prompt_tokens)} / {num(r.completion_tokens)}</td><td>{usd(r.cost_usd)}</td></tr>)}
+              <tr className="total-row"><td><b>{c.usageTotal}</b></td><td><b>{num(data.total.requests)}</b></td><td><b>{num(data.total.prompt_tokens)} / {num(data.total.completion_tokens)}</b></td><td><b>{usd(data.total.cost_usd)}</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <span className="panel-label mono">{c.usageByDay.toUpperCase()}</span>
+        <div className="bars wide">
+          {data.by_day.map((d) => (
+            <div key={d.key} className="bar" title={`${d.key}: $${usd(d.cost_usd)} · ${d.requests}`}>
+              <span style={{ height: `${Math.max(3, (d.cost_usd / max) * 100)}%` }} />
+            </div>
+          ))}
+        </div>
+      </> : <p className="muted">{c.usageEmpty}</p>)}
+    </section>
   );
 }
