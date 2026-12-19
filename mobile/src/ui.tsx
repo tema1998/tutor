@@ -29,11 +29,11 @@ const makeText = (c: Palette) => ({
   h2: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, letterSpacing: -1.2, color: c.fg },
   h3: { fontFamily: fonts.display, fontSize: 20, lineHeight: 25, letterSpacing: -0.7, color: c.fg },
   big: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -1.2, color: c.fg },
-  title: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.2, color: c.fg },
-  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: c.fg },
-  medium: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: c.fg },
-  small: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: c.muted },
-  eyebrow: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 16, letterSpacing: 0.9, color: c.muted },
+  title: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: c.fg },
+  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: c.fg },
+  medium: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: c.fg },
+  small: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: c.muted },
+  eyebrow: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, letterSpacing: 0.9, color: c.muted },
 });
 
 /* ---------- layout ---------- */
@@ -51,7 +51,7 @@ export function Screen({ eyebrow, title, lead, right, children, onRefresh, scrol
       <FadeIn style={{ flex: 1 }}>
         {eyebrow ? <Txt v="eyebrow" accent style={{ marginBottom: 10 }}>{eyebrow}</Txt> : null}
         {title ? <Txt v="h1">{title}</Txt> : null}
-        {lead ? <Txt v="small" style={{ marginTop: 10, fontSize: 14 }}>{lead}</Txt> : null}
+        {lead ? <Txt v="small" style={{ marginTop: 10, fontSize: 16 }}>{lead}</Txt> : null}
       </FadeIn>
       {right}
     </View>
@@ -248,7 +248,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
               flex: 1, paddingVertical: 10, borderRadius: radius.sm + 2, alignItems: "center",
               backgroundColor: on ? c.card : "transparent", borderWidth: 1, borderColor: on ? c.line : "transparent",
             }}>
-            <Text numberOfLines={1} style={{ fontFamily: on ? fonts.semibold : fonts.medium, fontSize: 14, color: on ? c.fg : c.muted }}>{label}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: on ? fonts.semibold : fonts.medium, fontSize: 15, color: on ? c.fg : c.muted }}>{label}</Text>
           </Pressable>
         );
       })}
@@ -281,7 +281,7 @@ export function Badge({ label, color, bg, icon }: { label: string; color?: strin
       paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill, alignSelf: "flex-start",
     }}>
       {icon ? <Feather name={icon} size={12} color={fg} /> : null}
-      <Text style={{ color: fg, fontFamily: fonts.medium, fontSize: 12 }}>{label}</Text>
+      <Text style={{ color: fg, fontFamily: fonts.medium, fontSize: 15 }}>{label}</Text>
     </View>
   );
 }
@@ -321,7 +321,7 @@ export function Message({ icon = "inbox", title, text, action, onAction }: {
         <Feather name={icon} size={26} color={c.accentStrong} />
       </View>
       <Txt v="h3" style={{ textAlign: "center" }}>{title}</Txt>
-      {text ? <Txt v="small" style={{ textAlign: "center", fontSize: 14 }}>{text}</Txt> : null}
+      {text ? <Txt v="small" style={{ textAlign: "center", fontSize: 15 }}>{text}</Txt> : null}
       {action && onAction ? <Button title={action} onPress={onAction} small variant="secondary" style={{ marginTop: 8 }} /> : null}
     </FadeIn>
   );
@@ -343,7 +343,7 @@ export function Banner({ text, tone = "danger" }: { text: string | null; tone?: 
   return (
     <FadeIn style={{ flexDirection: "row", gap: 10, backgroundColor: tone === "ok" ? c.okSoft : c.dangerSoft, borderRadius: radius.md, padding: 12, marginVertical: 8 }}>
       <Feather name={tone === "ok" ? "check-circle" : "alert-circle"} size={18} color={fg} style={{ marginTop: 1 }} />
-      <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: fg, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 }}>{text}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: fg, fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 }}>{text}</Text>
     </FadeIn>
   );
 }
@@ -424,7 +424,7 @@ export function QuoteCard() {
     <Card tone="accent" style={{ padding: 22, paddingTop: 14 }}>
       <Text style={{ position: "absolute", right: -8, bottom: -70, fontFamily: fonts.logo, fontSize: 200, color: c.onAccent, opacity: 0.08 }}>S</Text>
       <Row style={{ justifyContent: "space-between" }}>
-        <Text style={{ fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.9, color: c.onAccent }}>{t.home.quote}</Text>
+        <Text style={{ fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.9, color: c.onAccent }}>{t.home.quote}</Text>
         <Row gap={0}>
           <IconButton name="chevron-left" label={t.common.back} color={c.onAccent} size={18} onPress={() => step(-1)} />
           <IconButton name="chevron-right" label={t.common.forward} color={c.onAccent} size={18} onPress={() => step(1)} />
@@ -434,7 +434,7 @@ export function QuoteCard() {
         <Text style={{ fontFamily: fonts.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.7, color: c.onAccent, marginTop: 4, marginBottom: 12 }}>
           «{q.text}»
         </Text>
-        <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: c.onAccent, opacity: 0.75 }}>— {q.author}</Text>
+        <Text style={{ fontFamily: fonts.medium, fontSize: 16, color: c.onAccent, opacity: 0.75 }}>— {q.author}</Text>
       </Animated.View>
     </Card>
   );

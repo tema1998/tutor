@@ -10,6 +10,7 @@ import AuthPage from "./pages/AuthPage";
 import Billing from "./pages/Billing";
 import Changelog from "./pages/Changelog";
 import Dashboard from "./pages/Dashboard";
+import Download from "./pages/Download";
 import Exam from "./pages/Exam";
 import Family from "./pages/Family";
 import FamilyLink, { PENDING_INVITE } from "./pages/FamilyLink";
@@ -38,7 +39,7 @@ function GuestOnly() {
 }
 
 const TITLES: [RegExp, keyof ReturnType<typeof useI18n>["t"]["titles"]][] = [
-  [/^\/$/, "home"], [/^\/login/, "login"], [/^\/register/, "register"], [/^\/(forgot|reset)-password/, "reset"],
+  [/^\/download\/?$/, "download"], [/^\/$/, "home"], [/^\/login/, "login"], [/^\/register/, "register"], [/^\/(forgot|reset)-password/, "reset"],
   [/^\/app\/settings/, "settings"], [/^\/app\/billing/, "billing"], [/^\/app\/changelog/, "changelog"],
   [/^\/app\/subjects/, "subject"], [/^\/app\/train/, "train"], [/^\/app\/exams/, "exam"], [/^\/app\/stats/, "stats"],
   [/^\/(app\/)?family/, "family"], [/^\/app/, "app"], [/^\/legal/, "legal"],
@@ -62,6 +63,7 @@ export default function App() {
           <Routes location={loc}>
             <Route path={import.meta.env.VITE_ADMIN_PATH || "/control-room"} element={<AdminPortal />} />
             <Route path="/" element={<Landing />} />
+            <Route path="/download" element={<Download />} />
             <Route path="/legal/:doc" element={<Legal />} />
             <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/confirm-email" element={<VerifyEmail change />} />
@@ -89,7 +91,7 @@ export default function App() {
           </Routes>
         </motion.div>
       </AnimatePresence>
-      <footer style={{ padding: "12px 20px", textAlign: "center", fontSize: 12, opacity: 0.65 }}>
+      <footer style={{ padding: "12px 20px", textAlign: "center", fontSize: 14, opacity: 0.65 }}>
         {t.common.version(import.meta.env.VITE_APP_VERSION, import.meta.env.VITE_BUILD_TIME)}
       </footer>
       <CookieBanner />

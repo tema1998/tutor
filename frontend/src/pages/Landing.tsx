@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { Logo, Orbit, Toggles } from "../components/bits";
+import { Logo, Orbit } from "../components/bits";
+import PublicHeader from "../components/PublicHeader";
 import { PlanCards, type Plan } from "../components/Plans";
 import { QuoteCard } from "../components/Quote";
 import { nl, useI18n } from "../i18n";
@@ -27,17 +28,7 @@ export default function Landing() {
   const destination = user ? "/app" : "/register";
   return (
     <div className="landing">
-      <header className="nav">
-        <Logo />
-        <nav className="nav-links" aria-label={l.navLabel}>
-          <a href="#inside">{l.inside}</a><a href="#approach">{l.approach}</a><a href="#questions">{l.questions}</a>{plans.length > 0 && <a href="#pricing">{l.pricing}</a>}
-        </nav>
-        <div className="row nav-actions">
-          <Toggles />
-          {!user && <Link className="nav-login hide-xs" to="/login">{l.login}</Link>}
-          <Link className="btn primary sm" to={destination}>{user ? l.toApp : l.start}<ArrowUpRight size={16} /></Link>
-        </div>
-      </header>
+      <PublicHeader pricingAvailable={plans.length > 0} />
 
       <main id="main-content">
         <section className="hero" aria-labelledby="hero-title">
@@ -50,6 +41,7 @@ export default function Landing() {
             <div className="hero-actions">
               <Link className="btn primary lg" to={destination}>{user ? l.openSpace : l.createSpace}<ArrowUpRight size={20} /></Link>
               <a className="text-link" href="#inside">{l.explore} <ArrowDown size={16} /></a>
+              <Link className="text-link" to="/download">{t.android.nav}<ArrowUpRight size={16} /></Link>
             </div>
             <div className="hero-note"><span className="tiny-cross">+</span> {l.heroNote}</div>
           </div>
@@ -95,6 +87,13 @@ export default function Landing() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section className="android-promo" aria-labelledby="android-promo-title">
+          <div><span className="eyebrow">{t.android.eyebrow}</span><h2 id="android-promo-title">{t.android.title}</h2><p>{t.android.lead}</p>
+            <Link className="btn primary lg" to="/download">{t.android.discover}<ArrowUpRight size={20} /></Link>
+            <small className="muted">{t.android.note}</small>
+          </div><ul>{t.android.benefits.map(benefit => <li key={benefit}><Check size={18} />{benefit}</li>)}</ul>
         </section>
 
         <section className="quotes-strip section-block" aria-label={t.dashboard.quote}>

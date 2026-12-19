@@ -165,7 +165,7 @@ export default function TrainerScreen({ route, navigation }: any) {
                           backgroundColor: good || bad || on ? tone : c.surface,
                         }}>
                           {good ? <Icon name="check" size={16} color={c.bg} /> : bad ? <Icon name="x" size={16} color={c.bg} /> : (
-                            <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: on ? c.onAccent : c.muted }}>{i + 1}</Text>
+                            <Text style={{ fontFamily: fonts.semibold, fontSize: 15, color: on ? c.onAccent : c.muted }}>{i + 1}</Text>
                           )}
                         </View>
                         <Text style={{ flex: 1, fontFamily: on || good ? fonts.medium : fonts.body, fontSize: 16, lineHeight: 22, color: c.fg }}>

@@ -67,7 +67,7 @@ export default function StatsScreen({ route }: any) {
           </View>
           <Row gap={5} style={{ marginTop: 8 }}>
             {days.map((x, i) => (
-              <Txt key={i} v="eyebrow" style={{ fontSize: 9, letterSpacing: 0, flex: 1, textAlign: "center", color: i === DAYS - 1 ? c.accentStrong : c.muted }}>
+              <Txt key={i} v="eyebrow" style={{ fontSize: 11, letterSpacing: 0, flex: 1, textAlign: "center", color: i === DAYS - 1 ? c.accentStrong : c.muted }}>
                 {t.common.weekdayShort(x.day)}
               </Txt>
             ))}
@@ -94,7 +94,7 @@ export default function StatsScreen({ route }: any) {
                 {x.topics.filter((tp) => tp.total > 0).map((tp) => (
                   <View key={tp.id} style={{ paddingVertical: 10, borderTopWidth: 1, borderColor: c.line, gap: 8 }}>
                     <Row style={{ justifyContent: "space-between" }}>
-                      <Txt v="medium" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>{tp.title}</Txt>
+                      <Txt v="medium" numberOfLines={1} style={{ flex: 1, fontSize: 15 }}>{tp.title}</Txt>
                       <Txt v="small" style={{ fontFamily: fonts.medium, color: STATUS[tp.status] }}>{s.status[tp.status]} · {pct(tp.accuracy)}</Txt>
                     </Row>
                     <ProgressBar value={tp.accuracy ?? 0} height={4} color={STATUS[tp.status]} />

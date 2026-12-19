@@ -114,7 +114,7 @@ export default function AuthScreen() {
 
         <FadeIn key={mode} style={{ marginTop: 24 }}>
           <Txt v="h2">{reg ? a.regTitle : mode === "login" ? a.loginTitle : a.forgotTitle}</Txt>
-          <Txt v="small" style={{ marginTop: 8, marginBottom: 20, fontSize: 14 }}>{reg ? a.regLead : mode === "login" ? a.loginLead : a.forgotLead}</Txt>
+          <Txt v="small" style={{ marginTop: 8, marginBottom: 20, fontSize: 15 }}>{reg ? a.regLead : mode === "login" ? a.loginLead : a.forgotLead}</Txt>
 
           {reg && (
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 18 }} accessibilityRole="radiogroup">
@@ -128,7 +128,7 @@ export default function AuthScreen() {
               <GoogleButton onPress={withGoogle} loading={busy === "google"} disabled={!!busy} />
               <Row style={{ marginVertical: 20 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
-                <Txt v="small" style={{ fontSize: 12 }}>{a.orEmail}</Txt>
+                <Txt v="small" style={{ fontSize: 15 }}>{a.orEmail}</Txt>
                 <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
               </Row>
             </>
@@ -171,13 +171,13 @@ export default function AuthScreen() {
 
           {mode === "login" && (
             <View style={{ alignItems: "center", marginTop: 20, gap: 12 }}>
-              <Txt v="medium" accent onPress={() => go("forgot")} style={{ fontSize: 14 }}>{a.forgot}</Txt>
+              <Txt v="medium" accent onPress={() => go("forgot")} style={{ fontSize: 15 }}>{a.forgot}</Txt>
               <Txt v="small" style={{ textAlign: "center" }}>{a.childHint}</Txt>
             </View>
           )}
           {mode === "forgot" && <Button title={a.backToLogin} variant="ghost" icon="arrow-left" onPress={() => go("login")} style={{ marginTop: 8 }} />}
         </FadeIn>
-        <Txt v="small" style={{ textAlign: "center", marginTop: 24, fontSize: 12 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
+        <Txt v="small" style={{ textAlign: "center", marginTop: 24, fontSize: 15 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -197,8 +197,8 @@ function RoleCard({ icon, title, hint, on, onPress }: { icon: IconName; title: s
           {on ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
         </View>
       </Row>
-      <Text style={{ fontFamily: fonts.semibold, fontSize: 15, color: c.fg }}>{title}</Text>
-      <Text style={{ fontFamily: fonts.body, fontSize: 12, color: c.muted }}>{hint}</Text>
+      <Text style={{ fontFamily: fonts.semibold, fontSize: 16, color: c.fg }}>{title}</Text>
+      <Text style={{ fontFamily: fonts.body, fontSize: 15, color: c.muted }}>{hint}</Text>
     </Pressable>
   );
 }
@@ -222,7 +222,7 @@ function GoogleButton({ onPress, loading, disabled }: { onPress: () => void; loa
       </View>
       {loading
         ? <ActivityIndicator color={dark ? c.fg : c.bg} />
-        : <Text style={{ fontFamily: fonts.semibold, fontSize: 15, color: dark ? c.fg : c.bg }}>{a.google}</Text>}
+        : <Text style={{ fontFamily: fonts.semibold, fontSize: 16, color: dark ? c.fg : c.bg }}>{a.google}</Text>}
     </Pressable>
   );
 }

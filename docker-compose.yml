@@ -76,6 +76,8 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      - ./frontend/public/downloads:/downloads:ro
+
 
 volumes:
   pgdata:

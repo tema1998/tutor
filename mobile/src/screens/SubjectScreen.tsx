@@ -78,7 +78,7 @@ export default function SubjectScreen({ route, navigation }: any) {
       {subject.exams > 0 && (
         <Card tone="surface" onPress={() => openWeb(`/app/subjects/${subject.id}`, c.bg)} style={{ marginTop: 20, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Icon name="clock" size={20} color={c.accentStrong} />
-          <Txt v="medium" style={{ flex: 1, fontSize: 14 }}>{s.examHint}</Txt>
+          <Txt v="medium" style={{ flex: 1, fontSize: 15 }}>{s.examHint}</Txt>
           <Icon name="external-link" size={16} color={c.muted} />
         </Card>
       )}

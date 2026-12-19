@@ -12,6 +12,12 @@
 		Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 	}
 
+	handle_path /downloads/* {
+		root * /downloads
+		header Cache-Control "no-store"
+		file_server
+	}
+
 	handle /api/me/avatar {
 		request_body {
 			max_size 260KB

@@ -51,7 +51,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar glass">
-        <Logo to="/app" />
+        <Logo />
         <div className="workspace-badge"><span><GraduationCap size={16} /></span><div><b>{s.workspace}</b><small>{parent ? s.parentBadge : s.studentBadge}</small></div></div>
         <SearchTrigger />
         <div><span className="nav-section-label mono">{s.navSection}</span><nav aria-label={s.navLabel}>
@@ -72,7 +72,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </aside>
 
       <header className="topbar glass">
-        <Logo to="/app" />
+        <Logo />
         <div className="row"><Toggles /><button className="icon-btn" onClick={signOut} aria-label={t.common.logout}><LogOut size={18} /></button></div>
       </header>
 

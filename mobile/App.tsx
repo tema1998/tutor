@@ -43,7 +43,7 @@ function TabsNav() {
       headerShown: false,
       tabBarActiveTintColor: c.fg, tabBarInactiveTintColor: c.muted,
       tabBarStyle: { backgroundColor: c.card, borderTopColor: c.line, height: 70 + insets.bottom, paddingTop: 8, paddingBottom: insets.bottom + 8 },
-      tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11, marginTop: 2 },
+      tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, marginTop: 2 },
     }}>
       <Tabs.Screen name="Home" component={HomeScreen} options={{ title: t.tabs.home, tabBarIcon: icon("home") }} />
       {student && <Tabs.Screen name="Subjects" component={SubjectsScreen} options={{ title: t.tabs.subjects, tabBarIcon: icon("book") }} />}

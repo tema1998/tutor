@@ -85,7 +85,7 @@ function StudentHome({ navigation }: { navigation: any }) {
         <FadeIn delay={160}>
           <Card style={{ marginTop: 12 }}>
             <Row style={{ justifyContent: "space-between", marginBottom: 10 }}>
-              <Txt v="medium" style={{ fontSize: 14 }}>{h.freeLeft(q.left ?? 0, q.limit)}</Txt>
+              <Txt v="medium" style={{ fontSize: 15 }}>{h.freeLeft(q.left ?? 0, q.limit)}</Txt>
               <Txt v="small" accent style={{ fontFamily: fonts.medium }} onPress={() => openWeb("/app/billing", c.bg)}>{h.upgrade}</Txt>
             </Row>
             <ProgressBar value={q.used / q.limit} />

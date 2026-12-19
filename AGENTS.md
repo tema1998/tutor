@@ -14,3 +14,6 @@
 - AI on Groq: `GROQ_API_KEY` enables task rewriting in the CSV import (`backend/app/ai_tasks.py`, prompts inside); `AI_PROVIDER=groq` for explanations. Tests mock `ai_tasks.groq_chat`.
 - Mistakes/analogs/adaptive trainer live in `backend/app/edu.py` (+ `routers/mistakes.py`, `content_ai.py`); tests in `tests/test_mistakes.py`. SQLite tests don't enforce FKs — flush a new Task before rows that reference it.
 - On Windows `uvicorn --reload` sometimes misses edits: restart the server after backend changes before live checks.
+- Android download page: `/download`; `/app` and `/app/` remain the web dashboard. APKs and `latest.json` are published to ignored `frontend/public/downloads/` and mounted into Caddy; Vite serves the same directory locally.
+- After any Android changes, the agent must run `npm run apk:build` from `mobile/` and verify `frontend/public/downloads/latest.json` and its APK before finishing. This is a one-shot build/publication, not a watcher. Build-script checks: `node --test scripts/release.test.mjs`.
+- Ngrok is started manually by the user. Its fixed URL is `https://nondiscretionary-nonportentously-celine.ngrok-free.dev`, configured in `mobile/app.json` for API and web. No `ANDROID_PUBLIC_URL`, ngrok autostart, watcher, or periodic polling on the download page. Android builds use the host Windows SDK/JDK, not a container.

@@ -24,8 +24,8 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiUrl": "http://10.0.2.2:8000",
-      "webUrl": "http://10.0.2.2:5173"
+      "apiUrl": "https://nondiscretionary-nonportentously-celine.ngrok-free.dev",
+      "webUrl": "https://nondiscretionary-nonportentously-celine.ngrok-free.dev"
     },
     "plugins": [
       "expo-asset",

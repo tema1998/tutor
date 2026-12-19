@@ -103,7 +103,7 @@ export default function ProfileScreen() {
       </Section>
 
       <Button title={p.logout} icon="log-out" variant="danger" onPress={logout} style={{ marginTop: 28 }} />
-      <Txt v="small" style={{ textAlign: "center", marginTop: 16, fontSize: 12 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
+      <Txt v="small" style={{ textAlign: "center", marginTop: 16, fontSize: 15 }}>{t.common.version(APP_VERSION, BUILD_TIME)}</Txt>
     </Screen>
   );
 }
@@ -112,8 +112,8 @@ function QuotaRow({ label, q }: { label: string; q: Quota }) {
   return (
     <View style={{ gap: 6 }}>
       <Row style={{ justifyContent: "space-between" }}>
-        <Txt v="small" style={{ fontSize: 14 }}>{label}</Txt>
-        <Txt v="small" style={{ fontSize: 14 }}>{q.limit == null ? p.unlimited : `${q.used} / ${q.limit}`}</Txt>
+        <Txt v="small" style={{ fontSize: 15 }}>{label}</Txt>
+        <Txt v="small" style={{ fontSize: 15 }}>{q.limit == null ? p.unlimited : `${q.used} / ${q.limit}`}</Txt>
       </Row>
       {q.limit != null && <ProgressBar value={q.used / Math.max(1, q.limit)} height={4} />}
     </View>
@@ -125,7 +125,7 @@ function InfoRow({ icon, text, first }: { icon: IconName; text: string; first?: 
   return (
     <Row style={{ paddingVertical: 14, borderTopWidth: first ? 0 : 1, borderColor: c.line }} gap={12}>
       <Icon name={icon} size={18} color={c.ok} />
-      <Txt v="medium" style={{ fontSize: 14 }}>{text}</Txt>
+      <Txt v="medium" style={{ fontSize: 15 }}>{text}</Txt>
     </Row>
   );
 }
@@ -136,7 +136,7 @@ function LinkRow({ icon, text, onPress, first }: { icon: IconName; text: string;
     <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="link"
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderTopWidth: first ? 0 : 1, borderColor: c.line, opacity: pressed ? 0.6 : 1 })}>
       <Icon name={icon} size={18} color={c.muted} />
-      <Txt v="medium" style={{ flex: 1, fontSize: 14 }}>{text}</Txt>
+      <Txt v="medium" style={{ flex: 1, fontSize: 15 }}>{text}</Txt>
       <Icon name="external-link" size={16} color={c.muted} />
     </Pressable>
   );
