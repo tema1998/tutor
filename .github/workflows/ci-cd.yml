@@ -52,19 +52,34 @@ jobs:
       EXPO_PUBLIC_WEB_URL: https://${{ vars.APP_DOMAIN || 'skillio.vol-test.ru' }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Skip when mobile/ is unchanged
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ] || git diff --name-only "${{ github.event.before }} ${{ github.sha }}" | grep -q '^mobile/'; then
+            echo needed=true >> "$GITHUB_OUTPUT"
+          else
+            echo needed=false >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.needed == 'true'
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - uses: actions/setup-java@v4
+        if: steps.check.outputs.needed == 'true'
         with: { distribution: temurin, java-version: '17' }
       - name: Install Android SDK packages
+        if: steps.check.outputs.needed == 'true'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125"
       - run: npm ci
+        if: steps.check.outputs.needed == 'true'
         working-directory: mobile
       - name: Build and publish release APK
+        if: steps.check.outputs.needed == 'true'
         run: node scripts/release.mjs build "$EXPO_PUBLIC_API_URL" "$EXPO_PUBLIC_WEB_URL"
         working-directory: mobile
       - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.needed == 'true'
         with:
           name: skillio-apk
           path: frontend/public/downloads/
@@ -109,6 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        continue-on-error: true  # no APK artifact when mobile/ was unchanged
         with: { name: skillio-apk, path: bundle/downloads }
       - name: Build docker images
         run: |
@@ -145,8 +161,10 @@ jobs:
             [ -f incoming/production.env ] && install -m 600 incoming/production.env .env
             rm -f incoming/production.env
             [ -f .env ] || { echo "Missing .env on server and no secrets configured" >&2; exit 1; }
-            rm -f frontend/public/downloads/Skillio-*.apk
-            install -m 644 incoming/downloads/* frontend/public/downloads/
+            if [ -d incoming/downloads ]; then
+              rm -f frontend/public/downloads/Skillio-*.apk
+              install -m 644 incoming/downloads/* frontend/public/downloads/
+            fi
             install -m 644 incoming/docker-compose.yml docker-compose.yml
             install -m 755 incoming/deploy.sh deploy.sh
             install -m 644 incoming/backend-image.tar.gz incoming/web-image.tar.gz .
