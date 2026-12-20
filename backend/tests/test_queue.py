@@ -53,6 +53,7 @@ async def db():
         await c.run_sync(Base.metadata.create_all)
     async with SessionLocal() as s:
         yield s
+    await engine.dispose()
 
 
 async def jobs() -> list[Job]:
