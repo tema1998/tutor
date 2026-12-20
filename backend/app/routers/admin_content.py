@@ -88,7 +88,8 @@ async def topics(subject_id: str | None = None, db: AsyncSession = Depends(get_d
     q = select(Topic).order_by(Topic.subject_id, Topic.position)
     rows = (await db.scalars(q.where(Topic.subject_id == subject_id) if subject_id else q)).all()
     counts = dict((await db.execute(select(Task.topic_id, func.count()).group_by(Task.topic_id))).all())
-    return [TopicAdminOut(id=x.id, subject_id=x.subject_id, title=x.title, position=x.position, tasks=counts.get(x.id, 0))
+    return [TopicAdminOut(id=x.id, subject_id=x.subject_id, title=x.title, position=x.position,
+                          chapter=x.chapter, theory=x.theory or [], guide=x.guide or [], tasks=counts.get(x.id, 0))
             for x in rows]
 
 
@@ -100,7 +101,7 @@ async def create_topic(data: TopicIn, db: AsyncSession = Depends(get_db)):
     x = Topic(**data.model_dump())
     db.add(x)
     await db.commit()
-    return TopicAdminOut(id=x.id, subject_id=x.subject_id, title=x.title, position=x.position)
+    return TopicAdminOut.model_validate(x, from_attributes=True)
 
 
 @router.patch("/topics/{tid}", response_model=TopicAdminOut)
@@ -109,7 +110,7 @@ async def update_topic(tid: uuid.UUID, data: TopicPatch, db: AsyncSession = Depe
     for k, v in data.model_dump(exclude_none=True).items():
         setattr(x, k, v)
     await db.commit()
-    return TopicAdminOut(id=x.id, subject_id=x.subject_id, title=x.title, position=x.position)
+    return TopicAdminOut.model_validate(x, from_attributes=True)
 
 
 @router.delete("/topics/{tid}", status_code=204)

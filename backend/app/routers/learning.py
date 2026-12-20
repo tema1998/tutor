@@ -34,7 +34,8 @@ async def subjects(user: User = Depends(current_user), db: AsyncSession = Depend
     topics = (await db.scalars(select(Topic).order_by(Topic.position))).all()
     return [SubjectOut(
         id=s.id, name=s.name, exam_minutes=s.exam_minutes, tasks=by_subject.get(s.id, 0), exams=exams.get(s.id, 0),
-        topics=[TopicOut(id=tp.id, title=tp.title, tasks=by_topic.get(tp.id, 0)) for tp in topics if tp.subject_id == s.id],
+        topics=[TopicOut(id=tp.id, title=tp.title, tasks=by_topic.get(tp.id, 0), chapter=tp.chapter,
+                         theory=tp.theory or [], guide=tp.guide or []) for tp in topics if tp.subject_id == s.id],
     ) for s in subs]
 
 

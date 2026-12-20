@@ -27,6 +27,20 @@ class TopicOut(BaseModel):
     id: uuid.UUID
     title: str
     tasks: int = 0
+    chapter: str = ""
+    theory: list["TheoryRow"] = Field(default_factory=list)
+    guide: list["TheoryBlock"] = Field(default_factory=list)
+
+
+class TheoryRow(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    formula: str = Field(min_length=1, max_length=500)
+    note: str = Field("", max_length=300)
+
+
+class TheoryBlock(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field(min_length=1, max_length=1200)
 
 
 class SubjectOut(BaseModel):
@@ -339,11 +353,17 @@ class TopicIn(BaseModel):
     subject_id: str = Field(max_length=30)
     title: str = Field(min_length=1, max_length=200)
     position: int = 0
+    chapter: str = Field("", max_length=80)
+    theory: list[TheoryRow] = Field(default_factory=list, max_length=40)
+    guide: list[TheoryBlock] = Field(default_factory=list, max_length=6)
 
 
 class TopicPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     position: int | None = None
+    chapter: str | None = Field(None, max_length=80)
+    theory: list[TheoryRow] | None = Field(None, max_length=40)
+    guide: list[TheoryBlock] | None = Field(None, max_length=6)
 
 
 class TopicAdminOut(BaseModel):
@@ -352,6 +372,9 @@ class TopicAdminOut(BaseModel):
     title: str
     position: int
     tasks: int = 0
+    chapter: str = ""
+    theory: list[TheoryRow] = Field(default_factory=list)
+    guide: list[TheoryBlock] = Field(default_factory=list)
 
 
 class TaskIn(BaseModel):

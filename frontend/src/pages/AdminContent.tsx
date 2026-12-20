@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, Eye, FileUp, Flag, Layers, Loader2, Plus, Save, Search, Shuffle, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eye, FileUp, Flag, Layers, Loader2, Plus, Save, Search, Shuffle, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Field } from "../components/bits";
@@ -7,11 +7,12 @@ import { ImageInput } from "../components/ImageInput";
 import { MathText } from "../components/MathText";
 import { Solution, TaskView } from "../components/TaskView";
 import { useI18n } from "../i18n";
+import type { TheoryBlock, TheoryRow } from "../learn";
 import ImportCsv from "./ImportCsv";
 import { useToast } from "../toast";
 
 type SubjectA = { id: string; name: string; position: number; exam_minutes: number; is_active: boolean; tasks: number; published: number; variants: number };
-type TopicA = { id: string; subject_id: string; title: string; position: number; tasks: number };
+type TopicA = { id: string; subject_id: string; title: string; position: number; tasks: number; chapter: string; theory: TheoryRow[]; guide: TheoryBlock[] };
 type TaskA = {
   id: string; subject_id: string; topic_id: string | null; part: "A" | "B"; kind: "single" | "multiple" | "short"; text: string;
   image_url: string; options: string[]; answer: string[]; solution: string; difficulty: number; points: number; source: string; is_published: boolean;
@@ -45,7 +46,13 @@ export default function AdminContent() {
   const [topics, setTopics] = useState<TopicA[]>([]);
   const [tab, setTab] = useState<"tasks" | "variants" | "topics" | "reports" | "ai">("tasks");
   const loadSubjects = useCallback(() => api<SubjectA[]>("/admin/content/subjects").then((r) => { setSubjects(r); setSubject((s) => s || r[0]?.id || ""); }).catch(fail), [fail]);
-  const loadTopics = useCallback(() => { if (subject) api<TopicA[]>(`/admin/content/topics?subject_id=${subject}`).then(setTopics).catch(fail); }, [subject, fail]);
+  const loadTopics = useCallback(() => {
+    if (subject) api<TopicA[]>(`/admin/content/topics?subject_id=${subject}`)
+      .then((items) => setTopics(items.map((topic) => ({
+        ...topic, chapter: topic.chapter || "", theory: Array.isArray(topic.theory) ? topic.theory : [],
+        guide: Array.isArray(topic.guide) ? topic.guide : [],
+      })))).catch(fail);
+  }, [subject, fail]);
   useEffect(() => { loadSubjects(); }, [loadSubjects]);
   useEffect(() => { loadTopics(); }, [loadTopics]);
   const subj = subjects.find((s) => s.id === subject);
@@ -475,6 +482,21 @@ function Topics({ subject, topics, onChange }: { subject: SubjectA; topics: Topi
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [minutes, setMinutes] = useState(subject.exam_minutes);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [chapter, setChapter] = useState("");
+  const [rows, setRows] = useState<TheoryRow[]>([]);
+  const [guide, setGuide] = useState<TheoryBlock[]>([]);
+  const [saving, setSaving] = useState(false);
+  const choose = (x: TopicA) => {
+    setSelected(x.id);
+    setChapter(x.chapter);
+    setRows(x.theory.map((row) => ({ ...row })));
+    setGuide(x.guide.map((block) => ({ ...block })));
+  };
+  const setRow = (i: number, key: keyof TheoryRow, value: string) =>
+    setRows((current) => current.map((row, n) => n === i ? { ...row, [key]: value } : row));
+  const setBlock = (i: number, key: keyof TheoryBlock, value: string) =>
+    setGuide((current) => current.map((block, n) => n === i ? { ...block, [key]: value } : block));
   const run = async (fn: () => Promise<unknown>) => { try { await fn(); toast(c.saved); onChange(); } catch (e) { fail(e); } };
 
   return (
@@ -485,10 +507,12 @@ function Topics({ subject, topics, onChange }: { subject: SubjectA; topics: Topi
           <div className="topic-row" key={x.id}>
             <input className="select grow" value={edits[x.id] ?? x.title} maxLength={200} onChange={(e) => setEdits({ ...edits, [x.id]: e.target.value })} />
             <small className="muted">{c.count(x.tasks)}</small>
+            <button className={`icon-btn sm-btn${selected === x.id ? " active" : ""}`} onClick={() => choose(x)}
+              aria-label={`${c.theoryEdit}: ${x.title}`} title={c.theoryEdit}><BookOpen size={15} /></button>
             {edits[x.id] !== undefined && edits[x.id] !== x.title && <button className="icon-btn sm-btn" aria-label={t.common.save}
               onClick={() => run(async () => { await api(`/admin/content/topics/${x.id}`, { method: "PATCH", body: { title: edits[x.id] } }); setEdits(({ [x.id]: _, ...rest }) => rest); })}><Save size={14} /></button>}
             {confirmId === x.id
-              ? <><button className="btn sm danger-btn" onClick={() => run(() => api(`/admin/content/topics/${x.id}`, { method: "DELETE" }).then(() => setConfirmId(null)))}>{t.common.delete}</button><button className="btn sm ghost" onClick={() => setConfirmId(null)}>{t.common.cancel}</button></>
+              ? <><button className="btn sm danger-btn" onClick={() => run(() => api(`/admin/content/topics/${x.id}`, { method: "DELETE" }).then(() => { setConfirmId(null); if (selected === x.id) setSelected(null); }))}>{t.common.delete}</button><button className="btn sm ghost" onClick={() => setConfirmId(null)}>{t.common.cancel}</button></>
               : <button className="icon-btn sm-btn" onClick={() => setConfirmId(x.id)} aria-label={t.common.delete} title={c.topicDeleteConfirm}><Trash2 size={14} /></button>}
           </div>
         ))}
@@ -503,6 +527,51 @@ function Topics({ subject, topics, onChange }: { subject: SubjectA; topics: Topi
           <label className="field-label">{c.examMinutes}<input className="select" type="number" min={10} max={600} value={minutes} onChange={(e) => setMinutes(+e.target.value || 120)} /></label>
           <button className="btn sm primary"><Save size={14} /></button>
         </form>
+        {selected && <form className="theory-editor" onSubmit={async (e) => {
+          e.preventDefault();
+          setSaving(true);
+          try {
+            await api(`/admin/content/topics/${selected}`, { method: "PATCH", body: { chapter, theory: rows, guide } });
+            toast(c.saved); onChange();
+          } catch (err) { fail(err); } finally { setSaving(false); }
+        }}>
+          <h3>{c.theory}: {topics.find((x) => x.id === selected)?.title}</h3>
+          <p className="muted">{c.theoryHint}</p>
+          <label className="field-label">{c.chapter}
+            <input className="select" value={chapter} maxLength={80} onChange={(e) => setChapter(e.target.value)} />
+          </label>
+          <h4>{c.guideTitle}</h4>
+          <p className="muted">{c.guideHint}</p>
+          {guide.map((block, i) => (
+            <div className="guide-editor-row" key={i}>
+              <label className="field-label">{c.guideBlockTitle}
+                <input className="select" required maxLength={120} value={block.title} onChange={(e) => setBlock(i, "title", e.target.value)} />
+              </label>
+              <label className="field-label">{c.guideBody}
+                <textarea className="text-area" rows={4} required maxLength={1200} value={block.body} onChange={(e) => setBlock(i, "body", e.target.value)} />
+              </label>
+              <button type="button" className="icon-btn" aria-label={t.common.delete} onClick={() => setGuide((current) => current.filter((_, n) => n !== i))}><Trash2 size={15} /></button>
+              <div className="guide-editor-preview"><MathText text={block.body} /></div>
+            </div>
+          ))}
+          <button type="button" className="btn sm" disabled={guide.length >= 6}
+            onClick={() => setGuide((current) => [...current, { title: "", body: "" }])}><Plus size={15} /> {c.guideAdd}</button>
+          <h4>{c.formulaTitle}</h4>
+          {rows.map((row, i) => (
+            <div className="theory-editor-row" key={i}>
+              <span className="eyebrow">{String(i + 1).padStart(2, "0")}</span>
+              <label className="field-label">{c.theoryName}<input className="select" required maxLength={120} value={row.name} onChange={(e) => setRow(i, "name", e.target.value)} /></label>
+              <label className="field-label">{c.theoryFormula}<input className="select" required maxLength={500} value={row.formula} onChange={(e) => setRow(i, "formula", e.target.value)} /></label>
+              <label className="field-label">{c.theoryNote}<input className="select" maxLength={300} value={row.note} onChange={(e) => setRow(i, "note", e.target.value)} /></label>
+              <button type="button" className="icon-btn" aria-label={t.common.delete} onClick={() => setRows((current) => current.filter((_, n) => n !== i))}><Trash2 size={15} /></button>
+              <div className="theory-editor-preview"><MathText text={row.formula} /></div>
+            </div>
+          ))}
+          <div className="row">
+            <button type="button" className="btn sm" disabled={rows.length >= 40} onClick={() => setRows((current) => [...current, { name: "", formula: "", note: "" }])}><Plus size={15} /> {c.theoryAdd}</button>
+            <button className="btn sm primary" disabled={saving}><Save size={15} /> {t.common.save}</button>
+          </div>
+        </form>}
       </section>
     </div>
   );

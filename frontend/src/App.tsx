@@ -21,6 +21,7 @@ import Settings from "./pages/Settings";
 import Mistakes from "./pages/Mistakes";
 import StatsPage from "./pages/StatsPage";
 import SubjectPage from "./pages/SubjectPage";
+import TopicTheory from "./pages/TopicTheory";
 import Trainer from "./pages/Trainer";
 import VerifyEmail from "./pages/VerifyEmail";
 
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="/app" element={<Protected />}>
               <Route index element={<Dashboard />} />
               <Route path="subjects/:id" element={<SubjectPage />} />
+              <Route path="subjects/:id/topics/:topicId" element={<TopicTheory />} />
               <Route path="train/:subject" element={<Trainer />} />
               <Route path="exams/:id" element={<Exam />} />
               <Route path="stats" element={<StatsPage />} />

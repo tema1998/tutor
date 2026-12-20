@@ -91,7 +91,7 @@ android {
         applicationId 'by.skillio.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 97709645
+        versionCode 97713885
         versionName "1.0.1"
     }
     signingConfigs {

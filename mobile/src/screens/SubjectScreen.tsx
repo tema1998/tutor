@@ -4,7 +4,7 @@ import { openWeb, useApi } from "../hooks";
 import { t } from "../i18n";
 import { fonts, useTheme } from "../theme";
 import type { Stats, Subject } from "../types";
-import { pct } from "../types";
+import { groupedTopics, pct } from "../types";
 import { Button, Card, ErrorState, FadeIn, Icon, Loading, Row, Screen, Section, StatTile, subjectIcon, tap, Txt } from "../ui";
 
 const s = t.subjects;
@@ -21,6 +21,7 @@ export default function SubjectScreen({ route, navigation }: any) {
   if (!subject) return <Loading />;
   const st = stats.data?.subjects.find((x) => x.id === id);
   const topicStats = Object.fromEntries((st?.topics ?? []).map((x) => [x.id, x]));
+  const orderedTopics = groupedTopics(subject.topics);
 
   return (
     <Screen topInset={false} onRefresh={() => Promise.all([subjects.reload(), stats.reload()])}>
@@ -48,27 +49,33 @@ export default function SubjectScreen({ route, navigation }: any) {
       {subject.topics.length > 0 && (
         <Section title={s.topics}>
           <Card style={{ paddingVertical: 4 }}>
-            {subject.topics.map((tp, i) => {
+            {orderedTopics.map((tp, i) => {
               const ts = topicStats[tp.id];
               const status = ts?.status ?? "new";
               return (
-                <Pressable key={tp.id} disabled={!tp.tasks}
-                  onPress={() => { tap(); navigation.navigate("Trainer", { subject: subject.id, topic: tp.id, title: tp.title }); }}
-                  style={({ pressed }) => ({
-                    flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14,
-                    borderTopWidth: i ? 1 : 0, borderColor: c.line, opacity: !tp.tasks ? 0.45 : pressed ? 0.6 : 1,
-                  })}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: STATUS[status] }} />
-                  <View style={{ flex: 1 }}>
-                    <Txt v="medium" numberOfLines={2}>{tp.title}</Txt>
-                    <Txt v="small">
-                      {tp.tasks ? s.topicTasks(tp.tasks) : s.noTasks}
-                      {ts && ts.total > 0 ? ` · ${t.stats.status[status]}` : ""}
-                    </Txt>
-                  </View>
-                  {ts?.accuracy != null && <Txt v="small" style={{ fontFamily: fonts.medium, color: STATUS[status] }}>{pct(ts.accuracy)}</Txt>}
-                  <Icon name="chevron-right" size={18} color={c.muted} />
-                </Pressable>
+                <React.Fragment key={tp.id}>
+                  {!!tp.chapter && (i === 0 || orderedTopics[i - 1].chapter !== tp.chapter) && (
+                    <Txt v="eyebrow" style={{ color: c.accentStrong, paddingTop: 18, paddingBottom: 5 }}>{tp.chapter}</Txt>
+                  )}
+                  <Pressable
+                    accessibilityRole="button" accessibilityLabel={`${s.theory}: ${tp.title}`}
+                    onPress={() => { tap(); navigation.navigate("TopicTheory", { subject: subject.id, topic: tp.id }); }}
+                    style={({ pressed }) => ({
+                      flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14,
+                      borderTopWidth: i ? 1 : 0, borderColor: c.line, opacity: pressed ? 0.6 : 1,
+                    })}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: STATUS[status] }} />
+                    <View style={{ flex: 1 }}>
+                      <Txt v="medium" numberOfLines={2}>{tp.title}</Txt>
+                      <Txt v="small">
+                        {tp.tasks ? s.topicTasks(tp.tasks) : s.noTasks}
+                        {ts && ts.total > 0 ? ` · ${t.stats.status[status]}` : ""}
+                      </Txt>
+                    </View>
+                    {ts?.accuracy != null && <Txt v="small" style={{ fontFamily: fonts.medium, color: STATUS[status] }}>{pct(ts.accuracy)}</Txt>}
+                    <Icon name="book-open" size={18} color={c.accentStrong} />
+                  </Pressable>
+                </React.Fragment>
               );
             })}
           </Card>

@@ -41,16 +41,118 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
 
-  deploy:
+  apk:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [backend, frontend]
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      EXPO_PUBLIC_API_URL: https://${{ vars.APP_DOMAIN || 'skillio.vol-test.ru' }}
+      EXPO_PUBLIC_WEB_URL: https://${{ vars.APP_DOMAIN || 'skillio.vol-test.ru' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125"
+      - run: npm ci
+        working-directory: mobile
+      - name: Build and publish release APK
+        run: node scripts/release.mjs build "$EXPO_PUBLIC_API_URL" "$EXPO_PUBLIC_WEB_URL"
+        working-directory: mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skillio-apk
+          path: frontend/public/downloads/
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend, apk]
     runs-on: ubuntu-latest
     environment: production
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
+      TRUSTED_HOSTS: ${{ secrets.TRUSTED_HOSTS }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      ADMIN_LOGIN: ${{ secrets.ADMIN_LOGIN }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      VITE_ADMIN_PATH: ${{ secrets.VITE_ADMIN_PATH }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+      SMTP_SSL: ${{ secrets.SMTP_SSL }}
+      B2_ENDPOINT_URL: ${{ secrets.B2_ENDPOINT_URL }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      BILLING_PROVIDER: ${{ secrets.BILLING_PROVIDER }}
+      BILLING_CURRENCY: ${{ secrets.BILLING_CURRENCY }}
+      BEPAID_SHOP_ID: ${{ secrets.BEPAID_SHOP_ID }}
+      BEPAID_SECRET_KEY: ${{ secrets.BEPAID_SECRET_KEY }}
+      BEPAID_TEST: ${{ secrets.BEPAID_TEST }}
+      AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+      GROQ_VISION_MODEL: ${{ secrets.GROQ_VISION_MODEL }}
+      GROQ_MAX_TOKENS: ${{ secrets.GROQ_MAX_TOKENS }}
+      WORKER_CONCURRENCY: ${{ secrets.WORKER_CONCURRENCY }}
+      FRONT_PROXY_NETWORK: ${{ secrets.FRONT_PROXY_NETWORK }}
     steps:
-      - uses: appleboy/ssh-action@v1.2.0
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: skillio-apk, path: bundle/downloads }
+      - name: Build docker images
+        run: |
+          docker build -t "skillio-backend:${{ github.sha }}" ./backend
+          docker build -t "skillio-web:${{ github.sha }}" --build-arg "VITE_ADMIN_PATH=${VITE_ADMIN_PATH:-/control-room}" ./frontend
+          docker save "skillio-backend:${{ github.sha }}" | gzip > bundle/backend-image.tar.gz
+          docker save "skillio-web:${{ github.sha }}" | gzip > bundle/web-image.tar.gz
+      - name: Render server .env from secrets
+        run: |
+          # Skipped gracefully when secrets are not configured yet — the existing .env on the server stays.
+          python3 deploy/render_env.py && mv production.env bundle/production.env || echo "render_env skipped"
+          cp docker-compose.yml deploy/deploy.sh bundle/
+      - name: Upload deploy bundle to the server
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          script: bash ${{ secrets.DEPLOY_PATH }}/deploy/deploy.sh
+          source: "bundle/*"
+          target: "${{ secrets.DEPLOY_PATH }}/incoming/"
+          strip_components: 1
+      - name: Deploy containers
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.DEPLOY_PATH }}"
+            install -m 755 -d frontend/public/downloads
+            [ -f incoming/production.env ] && install -m 600 incoming/production.env .env
+            rm -f incoming/production.env
+            [ -f .env ] || { echo "Missing .env on server and no secrets configured" >&2; exit 1; }
+            rm -f frontend/public/downloads/Skillio-*.apk
+            install -m 644 incoming/downloads/* frontend/public/downloads/
+            install -m 644 incoming/docker-compose.yml docker-compose.yml
+            install -m 755 incoming/deploy.sh deploy.sh
+            install -m 644 incoming/backend-image.tar.gz incoming/web-image.tar.gz .
+            rm -rf incoming
+            BACKEND_IMAGE="skillio-backend:${{ github.sha }}" WEB_IMAGE="skillio-web:${{ github.sha }}" bash deploy.sh
+            # Enable the skillio nginx vhost once skillio-web is resolvable in the proxy network
+            if [ -f /root/act-permission/data/ssl/skillio.conf.disabled ]; then
+              mv /root/act-permission/data/ssl/skillio.conf.disabled /root/act-permission/data/ssl/skillio.conf
+              docker exec act-permission-nginx nginx -s reload
+            fi

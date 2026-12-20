@@ -58,6 +58,28 @@ async def setup_content(client, admin, n_choice=3, n_short=2):
     return topic, ids
 
 
+async def test_topic_theory_admin_edit_and_student_read(client):
+    _, admin = await login(client, "admin@b.com", admin=True)
+    _, student = await login(client)
+    topic, _ = await setup_content(client, admin, 0, 0)
+    rows = [{"name": "Скорость", "formula": "$v=s/t$", "note": "При равномерном движении"}]
+    guide = [{"title": "Суть", "body": "Скорость — путь за единицу времени."},
+             {"title": "Как решать", "body": "Переведи время в секунды и вычисли $v=s/t$."}]
+    url = f"/api/admin/content/topics/{topic['id']}"
+    assert (await client.patch(url, json={"theory": rows}, headers=student)).status_code == 403
+    assert (await client.patch(url, json={"theory": [{"name": "", "formula": "x"}]}, headers=admin)).status_code == 422
+    assert (await client.patch(url, json={"guide": [{"title": "Суть", "body": ""}]}, headers=admin)).status_code == 422
+    edited = await client.patch(url, json={"chapter": "Механика", "theory": rows, "guide": guide}, headers=admin)
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["theory"] == rows and edited.json()["guide"] == guide
+    listed = (await client.get("/api/admin/content/topics?subject_id=math", headers=admin)).json()[0]
+    assert listed["theory"] == rows and listed["guide"] == guide
+    visible = (await client.get("/api/subjects", headers=student)).json()[0]["topics"][0]
+    assert visible["chapter"] == "Механика" and visible["theory"] == rows and visible["guide"] == guide
+    renamed = (await client.patch(url, json={"title": "Скорость"}, headers=admin)).json()
+    assert renamed["theory"] == rows and renamed["guide"] == guide
+
+
 async def test_admin_task_validation_and_access(client):
     _, admin = await login(client, "admin@b.com", admin=True)
     _, student = await login(client)

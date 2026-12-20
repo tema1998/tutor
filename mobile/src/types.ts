@@ -1,4 +1,9 @@
-export type Topic = { id: string; title: string; tasks: number };
+export type TheoryRow = { name: string; formula: string; note: string };
+export type TheoryBlock = { title: string; body: string };
+export type Topic = { id: string; title: string; tasks: number; chapter?: string; theory?: TheoryRow[]; guide?: TheoryBlock[] };
+export const groupedTopics = (topics: Topic[]) =>
+  [...new Set(topics.map((topic) => topic.chapter || ""))]
+    .flatMap((chapter) => topics.filter((topic) => (topic.chapter || "") === chapter));
 export type Subject = { id: string; name: string; exam_minutes: number; tasks: number; exams: number; topics: Topic[] };
 export type Task = {
   id: string; subject_id: string; topic_id: string | null; topic: string; part: string; kind: "single" | "multiple" | "short";

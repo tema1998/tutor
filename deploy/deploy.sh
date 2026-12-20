@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Executed on the server by GitHub Actions after every push to main.
+# Runs on the server: loads prebuilt images uploaded by CI and starts the stack.
+# DEPLOY_PATH contains: docker-compose.yml, .env, backend-image.tar.gz, web-image.tar.gz.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-git fetch --prune origin main
-git reset --hard origin/main
-docker compose up -d --build --remove-orphans
+cd "$(dirname "$0")"
+: "${BACKEND_IMAGE:?Set BACKEND_IMAGE}" "${WEB_IMAGE:?Set WEB_IMAGE}"
+export BACKEND_IMAGE WEB_IMAGE
+docker load -i backend-image.tar.gz
+docker load -i web-image.tar.gz
+docker compose up -d --remove-orphans
 docker image prune -f
 for i in $(seq 1 30); do
   if docker compose exec -T api python -c "import urllib.request as u;u.urlopen('http://localhost:8000/api/health')" 2>/dev/null; then

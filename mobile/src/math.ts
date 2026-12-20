@@ -5,6 +5,7 @@ const SYM: Record<string, string> = {
   ne: "≠", neq: "≠", approx: "≈", sim: "~", equiv: "≡", circ: "°", degree: "°", infty: "∞", to: "→", rightarrow: "→",
   Rightarrow: "⇒", Leftrightarrow: "⇔", in: "∈", notin: "∉", cup: "∪", cap: "∩", subset: "⊂", varnothing: "∅", emptyset: "∅",
   angle: "∠", perp: "⊥", parallel: "∥", triangle: "△", ldots: "…", dots: "…", cdots: "⋯", quad: "  ", qquad: "    ",
+  sum: "∑", propto: "∝", downarrow: "↓", uparrow: "↑", lvert: "|", rvert: "|",
   alpha: "α", beta: "β", gamma: "γ", Gamma: "Γ", delta: "δ", Delta: "Δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η",
   theta: "θ", Theta: "Θ", lambda: "λ", Lambda: "Λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", Pi: "Π", rho: "ρ", sigma: "σ",
   Sigma: "Σ", tau: "τ", phi: "φ", varphi: "φ", Phi: "Φ", chi: "χ", psi: "ψ", omega: "ω", Omega: "Ω",
@@ -12,7 +13,7 @@ const SYM: Record<string, string> = {
   "{": "{", "}": "}", "%": "%", "#": "#", "&": "&", "_": "_", "\\": "\n",
 };
 const FN = new Set(["sin", "cos", "tg", "ctg", "tan", "cot", "arcsin", "arccos", "arctg", "arcctg", "log", "lg", "ln", "exp", "min", "max", "lim"]);
-const TEXT = new Set(["text", "mathrm", "textbf", "mathbf", "operatorname", "textit", "mathit", "boxed"]);
+const TEXT = new Set(["text", "mathrm", "textbf", "mathbf", "operatorname", "textit", "mathit", "mathcal", "boxed"]);
 const SUP: Record<string, string> = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ", x: "ˣ", "°": "°" };
 const SUB: Record<string, string> = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎", a: "ₐ", e: "ₑ", o: "ₒ", x: "ₓ", i: "ᵢ", j: "ⱼ", n: "ₙ", m: "ₘ", k: "ₖ", p: "ₚ", t: "ₜ" };
 
@@ -39,6 +40,8 @@ function convert(src: string): string {
       if (src[i] === "[") { const end = src.indexOf("]", i); n = convert(src.slice(i + 1, end)); i = end + 1; }
       return `${n ? script(n, SUP, "") : ""}√${wrap(group())}`;
     }
+    if (name === "vec") return `${group()}\u20d7`;
+    if (name === "overline") return [...group()].map((ch) => `${ch}\u0305`).join("");
     if (TEXT.has(name)) return group();
     if (FN.has(name)) return /^[\s({\\_^]/.test(src.slice(i)) || i >= src.length ? name : `${name} `;
     return SYM[name] ?? name;

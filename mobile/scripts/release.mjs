@@ -30,20 +30,27 @@ export function resolveUrls(args = process.argv.slice(3)) {
   return { apiUrl: publicUrl(args[0] || extra.apiUrl), webUrl: publicUrl(args[1] || args[0] || extra.webUrl) };
 }
 function build() {
-  if (process.platform !== "win32") throw new Error("This build script requires Windows and the local Android SDK");
+  const isWin = process.platform === "win32";
   const { apiUrl, webUrl } = resolveUrls();
   const started = new Date();
   const versionCode = Math.floor(started.getTime() / 1000) - 1700000000;
   const version = JSON.parse(readFileSync(join(mobile, "app.json"), "utf8")).expo.version;
   const env = { ...process.env, EXPO_PUBLIC_API_URL: apiUrl, EXPO_PUBLIC_WEB_URL: webUrl, EXPO_PUBLIC_BUILD_TIME: started.toISOString(), SKILLIO_VERSION_CODE: String(versionCode) };
-  env.ANDROID_HOME ||= join(process.env.LOCALAPPDATA, "Android/Sdk");
-  env.ANDROID_SDK_ROOT = env.ANDROID_HOME;
-  env.JAVA_HOME ||= join(process.env.LOCALAPPDATA, "Programs/Microsoft/jdk-17.0.10.7-hotspot");
-  env.PATH = `${join(env.JAVA_HOME, "bin")};${env.PATH}`;
-  const run = (command, cwd) => execSync(command, { cwd, env, stdio: "inherit", shell: process.env.ComSpec || "cmd.exe" });
+  if (isWin) {
+    env.ANDROID_HOME ||= join(process.env.LOCALAPPDATA, "Android/Sdk");
+    env.ANDROID_SDK_ROOT = env.ANDROID_HOME;
+    env.JAVA_HOME ||= join(process.env.LOCALAPPDATA, "Programs/Microsoft/jdk-17.0.10.7-hotspot");
+    env.PATH = `${join(env.JAVA_HOME, "bin")};${env.PATH}`;
+  } else {
+    env.ANDROID_SDK_ROOT ||= env.ANDROID_HOME;
+    if (!env.ANDROID_HOME) throw new Error("Set ANDROID_HOME to the Android SDK location");
+  }
+  const run = (command, cwd) => execSync(command, { cwd, env, stdio: "inherit", shell: isWin ? process.env.ComSpec || "cmd.exe" : "/bin/sh" });
   run("npx expo prebuild -p android --no-install", mobile);
   const sourceHash = fingerprint();
-  run(`gradlew.bat assembleRelease --rerun-tasks --project-cache-dir "${join(process.env.USERPROFILE, ".skillio-gradle")}"`, join(mobile, "android"));
+  const gradleCache = process.env.USERPROFILE ? ` --project-cache-dir "${join(process.env.USERPROFILE, ".skillio-gradle")}"` : "";
+  if (!isWin) run("chmod +x gradlew", join(mobile, "android"));
+  run(`${isWin ? "gradlew.bat" : "./gradlew"} assembleRelease --rerun-tasks${gradleCache}`, join(mobile, "android"));
   if (fingerprint() !== sourceHash) throw new Error("Sources changed during build; APK not published. Run the build again.");
   mkdirSync(output, { recursive: true });
   const filename = `Skillio-${version}-${versionCode}.apk`;

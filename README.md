@@ -67,9 +67,13 @@ cd mobile && npm install && npx expo start   # then press "a" for the Android em
    (`SITE_ADDRESS=your.domain` gives automatic HTTPS via Caddy; ports 80/443 must be open).
 2. `docker compose up -d --build`
 3. Create an SSH key for deploys, add the public key to the server's `~/.ssh/authorized_keys`.
-4. GitHub → Settings → Secrets (environment `production`): `SSH_HOST`, `SSH_USER`, `SSH_KEY` (private key), `DEPLOY_PATH` (`/opt/app`), optional `SSH_PORT`.
+4. GitHub → Settings → Secrets (environment `production`): `SSH_HOST`, `SSH_USER`, `SSH_KEY` (private key), `DEPLOY_PATH` (`/opt/app`), optional `SSH_PORT`. Repository variable `APP_DOMAIN` (e.g. `skillio.vol-test.ru`) sets the API/web URL baked into the Android APK.
 
-Every push to `main` runs tests, builds the frontend, then SSHes in and runs `deploy/deploy.sh` (git reset, `docker compose up -d --build`, migrations run on API start, health check).
+Every push to `main` runs tests, builds the frontend, builds a release APK (`mobile/scripts/release.mjs` on the CI runner), uploads the APK + `latest.json` into `frontend/public/downloads/` on the server (mounted into Caddy at `/downloads/`, shown on the `/download` page), then SSHes in and runs `deploy/deploy.sh` (git reset, `docker compose up -d --build`, migrations run on API start, health check).
+
+To serve a subdomain like `skillio.vol-test.ru`: add an `A` DNS record for the subdomain pointing to the VPS, set `SITE_ADDRESS=skillio.vol-test.ru`, `PUBLIC_URL`/`TRUSTED_HOSTS` accordingly in the server `.env`, and keep `WEB_HTTP_PORT=80`/`WEB_HTTPS_PORT=443`.
+
+If ports 80/443 are already taken by another container: bind the web service to localhost only — `SITE_ADDRESS=:80`, `WEB_HTTP_PORT=127.0.0.1:8000`, `WEB_HTTPS_PORT=127.0.0.1:8443` — and terminate TLS in the existing nginx using `deploy/nginx.skillio.conf` (`certbot certonly --nginx -d skillio.vol-test.ru`, then reload nginx). Still set `PUBLIC_URL`/`TRUSTED_HOSTS`/`COOKIE_SECURE` for the real domain.
 
 ## Background jobs
 

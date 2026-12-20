@@ -195,6 +195,9 @@ class Topic(Base):
     subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(Integer, default=0)
+    chapter: Mapped[str] = mapped_column(String(80), default="")
+    theory: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
+    guide: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
 
 
 class Task(Base):

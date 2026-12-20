@@ -18,6 +18,7 @@ import AuthScreen from "./src/screens/AuthScreen";
 import HomeScreen from "./src/screens/HomeScreen";
 import SubjectsScreen from "./src/screens/SubjectsScreen";
 import SubjectScreen from "./src/screens/SubjectScreen";
+import TopicTheoryScreen from "./src/screens/TopicTheoryScreen";
 import TrainerScreen from "./src/screens/TrainerScreen";
 import StatsScreen from "./src/screens/StatsScreen";
 import ProfileScreen from "./src/screens/ProfileScreen";
@@ -63,6 +64,7 @@ function Main() {
     }}>
       <Stack.Screen name="Tabs" component={TabsNav} options={{ headerShown: false }} />
       <Stack.Screen name="Subject" component={SubjectScreen} options={{ title: "" }} />
+      <Stack.Screen name="TopicTheory" component={TopicTheoryScreen} options={{ title: t.subjects.theory }} />
       <Stack.Screen name="Trainer" component={TrainerScreen}
         options={({ route }: any) => ({ title: route.params?.title ?? t.trainer.title, animation: "slide_from_bottom" })} />
       <Stack.Screen name="ChildStats" component={StatsScreen} options={({ route }: any) => ({ title: route.params?.title ?? t.tabs.stats })} />

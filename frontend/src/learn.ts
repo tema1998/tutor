@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Plan } from "./components/Plans";
 
-export type Topic = { id: string; title: string; tasks: number };
+export type TheoryRow = { name: string; formula: string; note: string };
+export type TheoryBlock = { title: string; body: string };
+export type Topic = { id: string; title: string; tasks: number; chapter: string; theory: TheoryRow[]; guide: TheoryBlock[] };
+export function groupedTopics(topics: Topic[]): Topic[] {
+  const chapters = [...new Set(topics.map((topic) => topic.chapter || ""))];
+  return chapters.flatMap((chapter) => topics.filter((topic) => topic.chapter === chapter));
+}
 export type Subject = { id: string; name: string; exam_minutes: number; tasks: number; exams: number; topics: Topic[] };
 export type Task = {
   id: string; subject_id: string; topic_id: string | null; topic: string; part: string; kind: "single" | "multiple" | "short";
@@ -47,6 +53,16 @@ export const showAnswer = (task: Pick<Task, "options" | "kind">, answer: string[
 
 export function useSubjects() {
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
-  useEffect(() => { api<Subject[]>("/subjects").then(setSubjects).catch(() => setSubjects([])); }, []);
+  useEffect(() => {
+    api<Subject[]>("/subjects")
+      .then((items) => setSubjects(items.map((subject) => ({
+        ...subject,
+        topics: subject.topics.map((topic) => ({
+          ...topic, chapter: topic.chapter || "", theory: Array.isArray(topic.theory) ? topic.theory : [],
+          guide: Array.isArray(topic.guide) ? topic.guide : [],
+        })),
+      }))))
+      .catch(() => setSubjects([]));
+  }, []);
   return subjects;
 }

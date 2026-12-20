@@ -68,6 +68,73 @@
 .topic-row b { font-weight: 500; font-size: 15px; }
 .topic-row small { font-size: 13px; }
 .topic-list.compact .topic-row { padding: 8px 0; }
+.content-admin .topic-row { flex-wrap: wrap; }
+.content-admin .topic-row > input { min-width: 120px; flex: 1; }
+.topic-chapter { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .11em; text-transform: uppercase; color: var(--a2); padding: 22px 0 7px; border-bottom: 1px solid var(--a1); }
+.topic-list > div:first-child .topic-chapter { padding-top: 4px; }
+.theory-page { width: 100%; max-width: 1060px; min-width: 0; margin: 0 auto 70px; }
+.theory-page > .back { display: inline-flex; margin-bottom: 22px; }
+.theory-hero { position: relative; overflow: hidden; padding: clamp(26px, 5vw, 56px); border: 1px solid var(--line); border-radius: 14px 14px 0 0; background: linear-gradient(125deg, color-mix(in srgb, var(--a1) 13%, var(--glass)), var(--glass) 60%, color-mix(in srgb, var(--ok) 12%, var(--glass))); }
+.theory-hero::after { content: "ƒ"; position: absolute; right: 25px; bottom: -90px; font-family: var(--display); font-size: 280px; line-height: 1; color: var(--a1); opacity: .12; pointer-events: none; }
+.theory-hero .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--a2); }
+.theory-hero h1 { font-size: clamp(36px, 6vw, 70px); max-width: 760px; margin: 18px 0; position: relative; z-index: 1; }
+.theory-hero p { max-width: 480px; color: var(--muted); position: relative; z-index: 1; }
+.theory-hero-meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; font-size: 13px; }
+.theory-hero-meta span { padding: 5px 12px; border: 1px solid var(--line); border-radius: 50px; background: var(--glass); }
+.theory-sheet { background: var(--glass); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; }
+.theory-guide { padding: clamp(22px, 4vw, 44px); border-bottom: 1px solid var(--line); }
+.theory-guide-heading { margin-bottom: 22px; }
+.theory-guide-heading .eyebrow { color: var(--a2); }
+.theory-guide-heading h2, .theory-formula-heading h2 { font-size: clamp(24px, 3vw, 34px); margin-top: 6px; }
+.theory-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 12px; }
+.theory-guide-card { padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.theory-guide-card-0 { background: color-mix(in srgb, var(--a1) 12%, var(--glass)); border-color: color-mix(in srgb, var(--a1) 26%, var(--line)); }
+.theory-guide-card-2 { background: color-mix(in srgb, var(--ok) 10%, var(--glass)); }
+.theory-guide-number { font-family: var(--mono); font-size: 12px; color: var(--a2); }
+.theory-guide-card h3 { margin: 17px 0 10px; font-size: 19px; }
+.theory-guide-card p { font-size: 15px; line-height: 1.65; }
+.theory-formula-heading { padding: 26px clamp(22px, 4vw, 44px) 18px; display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 8px; }
+.theory-formula-heading .muted { font-family: var(--mono); font-size: 12px; }
+.guide-editor-row { position: relative; display: grid; gap: 8px; padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.guide-editor-row .field-label { margin: 0; padding-right: 34px; }
+.guide-editor-row .field-label .text-area { width: 100%; }
+.guide-editor-row .icon-btn { position: absolute; right: 14px; top: 14px; }
+.guide-editor-preview { padding: 12px; background: var(--glass); border-radius: 6px; font-size: 14px; }
+.theory-editor h4 { margin: 20px 0 0; font-size: 16px; }
+.theory-editor .guide-editor-row + .guide-editor-row { margin-top: 4px; }
+.theory-table-wrap { max-width: 100%; overflow-x: auto; }
+.theory-table { width: 100%; border-collapse: collapse; text-align: left; }
+.theory-table thead { background: var(--surface); }
+.theory-table thead th { padding: 15px 20px; font-size: 11px; font-family: var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.theory-table tbody tr { border-top: 1px solid var(--line); transition: background .2s; }
+.theory-table tbody tr:hover { background: color-mix(in srgb, var(--a1) 5%, var(--glass)); }
+.theory-table tbody th, .theory-table tbody td { padding: 20px; vertical-align: middle; }
+.theory-table tbody th { width: 23%; min-width: 150px; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.theory-index { font-family: var(--mono); color: var(--a2); font-size: 12px; }
+.theory-formula { min-width: 220px; width: 35%; font-size: 18px; color: var(--fg); }
+.theory-formula .katex { font-size: 1.05em; }
+.theory-note { min-width: 185px; font-size: 14px; color: var(--muted); }
+.theory-mobile-label { display: none; }
+.theory-empty { padding: 28px; }
+.theory-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; padding: 26px 0; }
+.theory-next { display: inline-flex; align-items: center; gap: 10px; }
+.theory-editor { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 24px; display: grid; gap: 12px; }
+.theory-editor h3 { font-size: 23px; }
+.theory-editor-row { border: 1px solid var(--line); border-radius: 9px; padding: 14px; display: grid; grid-template-columns: 30px minmax(0, 1fr) 36px; align-items: start; gap: 10px; background: var(--bg); }
+.theory-editor-row .field-label { margin: 0; grid-column: 2; }
+.theory-editor-row .select { width: 100%; }
+.theory-editor-row .icon-btn { grid-column: 3; grid-row: 1; }
+.theory-editor-preview { grid-column: 2 / -1; overflow-x: auto; color: var(--a2); }
+@media (max-width: 650px) {
+  .theory-hero { padding: 26px 22px; }
+  .theory-table thead { display: none; }
+  .theory-table tbody tr { display: grid; grid-template-columns: 34px 1fr; padding: 17px 18px; gap: 4px 8px; }
+  .theory-table tbody th, .theory-table tbody td { width: auto; min-width: 0; padding: 2px 0; }
+  .theory-table tbody th { grid-column: 2; }
+  .theory-formula, .theory-note { grid-column: 2; overflow-x: auto; }
+  .theory-formula { padding: 10px 0 !important; }
+  .theory-mobile-label { display: block; font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
+}
 .variant-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); color: var(--fg); width: 100%; text-align: left; }
 .variant-row:last-child { border-bottom: 0; }
 .variant-row:hover { text-decoration: none; }

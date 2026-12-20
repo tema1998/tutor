@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, Clock, ListChecks, Play, Shuffle } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookOpen, Clock, ListChecks, Play, Shuffle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
-import { pct, useSubjects, type ExamHistory, type ExamSession, type Stats, type Variant } from "../learn";
+import { groupedTopics, pct, useSubjects, type ExamHistory, type ExamSession, type Stats, type Variant } from "../learn";
 import { useToast } from "../toast";
 
 const STATUS_BADGE: Record<string, string> = { weak: "bad", medium: "accent", strong: "ok", new: "" };
@@ -28,6 +28,7 @@ export default function SubjectPage() {
   }, [id]);
 
   const subject = subjects?.find((s) => s.id === id);
+  const orderedTopics = groupedTopics(subject?.topics ?? []);
   if (subjects && !subject) return <Navigate to="/app" replace />;
   const st = stats?.subjects.find((s) => s.id === id);
   const topicStats = Object.fromEntries((st?.topics ?? []).map((x) => [x.id, x]));
@@ -55,16 +56,20 @@ export default function SubjectPage() {
         <section className="glass panel">
           <div className="panel-top"><h2>{l.topics}</h2><span className="progress-count">{subject?.topics.length ?? 0}</span></div>
           <div className="topic-list">
-            {subject?.topics.map((tp) => {
+            {orderedTopics.map((tp, i) => {
               const s = topicStats[tp.id];
               return (
-                <div className="topic-row" key={tp.id}>
-                  <div>
-                    <b>{tp.title}</b>
-                    <small className="muted">{t.dashboard.tasks(tp.tasks)}{s?.total ? ` · ${pct(s.accuracy)}` : ""}</small>
+                <div key={tp.id}>
+                  {tp.chapter && (i === 0 || orderedTopics[i - 1].chapter !== tp.chapter) && <h3 className="topic-chapter">{tp.chapter}</h3>}
+                  <div className="topic-row">
+                    <div>
+                      <b>{tp.title}</b>
+                      <small className="muted">{t.dashboard.tasks(tp.tasks)}{s?.total ? ` · ${pct(s.accuracy)}` : ""}</small>
+                    </div>
+                    {s && s.status !== "new" && <span className={`badge ${STATUS_BADGE[s.status]}`}>{l.status[s.status]}</span>}
+                    <Link className="icon-btn" to={`/app/subjects/${id}/topics/${tp.id}`} aria-label={`${l.theory}: ${tp.title}`} title={l.theory}><BookOpen size={16} /></Link>
+                    {tp.tasks > 0 && <Link className="icon-btn" to={`/app/train/${id}?topic=${tp.id}`} aria-label={`${l.trainTopic}: ${tp.title}`} title={l.trainTopic}><Play size={15} /></Link>}
                   </div>
-                  {s && s.status !== "new" && <span className={`badge ${STATUS_BADGE[s.status]}`}>{l.status[s.status]}</span>}
-                  {tp.tasks > 0 && <Link className="icon-btn" to={`/app/train/${id}?topic=${tp.id}`} aria-label={l.trainTopic} title={l.trainTopic}><Play size={15} /></Link>}
                 </div>
               );
             })}
