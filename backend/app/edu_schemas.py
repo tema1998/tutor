@@ -531,6 +531,55 @@ class TaskRewriteOut(BaseModel):
     meta: dict = {}
 
 
+class TaskParsedOut(BaseModel):
+    """A task read from a screenshot/PDF (answers 0-based; empty = not in the source)."""
+    kind: str
+    text: str
+    options: list[str]
+    answer: list[str]
+    solution: str
+    source: str
+    label: str
+    figure_note: str
+    image_url: str
+    notes: list[str]
+
+
+class TaskParseOut(BaseModel):
+    tasks: list[TaskParsedOut]
+    pages: int
+    failed_pages: list[int]
+
+
+class TaskCompleteIn(BaseModel):
+    subject_id: str = Field(max_length=30)
+    topic: str = Field("", max_length=200)
+    kind: Kind = "single"
+    text: str = Field(min_length=1, max_length=10000)
+    options: list[str] = Field(default_factory=list, max_length=10)
+    answer: list[str] = Field(default_factory=list, max_length=10)
+    solution: str = Field("", max_length=20000)
+    figure_note: str = Field("", max_length=10000)
+
+
+class TaskCompleteOut(BaseModel):
+    kind: str
+    answer: list[str]
+    solution: str
+    topic: str
+    skills: list[str]
+    difficulty: int
+    option_notes: list[str]
+    status: str  # ok | mismatch | unchecked
+    answer_ai: bool
+    solution_ai: bool
+    claimed: str
+    ai_answer: str
+    solver: str
+    notes: list[str]
+    meta: dict
+
+
 class AnalogIn(BaseModel):
     hint: str = Field("", max_length=500)
 
@@ -611,3 +660,28 @@ class VariantAdminOut(BaseModel):
     is_published: bool
     created_at: datetime
     sessions: int = 0
+class QuoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    author: str = Field("", max_length=120)
+
+
+class QuotePatch(BaseModel):
+    text: str | None = Field(None, min_length=1, max_length=500)
+    author: str | None = Field(None, max_length=120)
+    is_active: bool | None = None
+
+
+class QuoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    text: str
+    author: str
+    is_active: bool
+    position: int
+    created_at: datetime
+
+
+class QuotePublicOut(BaseModel):
+    text: str
+    author: str

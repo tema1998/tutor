@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
-import { randomQuote } from "../quotes";
+import { randomQuote, useQuotes } from "../quotes";
 import { InboxProvider, useInbox } from "../inbox";
 import CommandCenter, { SearchTrigger } from "./CommandPalette";
 import FeedbackWidget from "./FeedbackWidget";
@@ -47,7 +47,8 @@ function ShellInner({ children }: { children: ReactNode }) {
     "/app/settings": s.settings, "/app/billing": s.billing, "/app/changelog": s.changelog,
     "/app/stats": s.stats, "/app/family": parent ? s.children : s.family, "/app/mistakes": t.titles.mistakes,
   };
-  const [quote] = useState(randomQuote);
+  const pool = useQuotes();
+  const [quote] = useState(() => randomQuote(-1, pool));
   return (
     <div className="shell">
       <aside className="sidebar glass">

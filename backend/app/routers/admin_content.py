@@ -13,17 +13,19 @@ from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import ai_tasks, content_ai, storage
+from .. import ai_parse, ai_tasks, content_ai, storage
 from ..ai import track, usage_row
 from ..db import get_db
 from ..deps import require_admin
 from ..edu_schemas import (
-    AiUsageOut, AiUsageRow, AnalogIn, AnalogOut, ImageFetchIn, ReportAdminOut, ReportPatch, SubjectAdminOut, SubjectIn,
-    SubjectPatch, TaskAdminOut, TaskImportIn, TaskImportResult, TaskIn, TaskListOut, TaskRewriteIn, TaskRewriteOut,
+    AiUsageOut, AiUsageRow, AnalogIn, AnalogOut, ImageFetchIn, QuoteIn, QuoteOut, QuotePatch, QuotePublicOut,
+    ReportAdminOut, ReportPatch, SubjectAdminOut, SubjectIn,
+    SubjectPatch, TaskAdminOut, TaskCompleteIn, TaskCompleteOut, TaskImportIn, TaskImportResult, TaskIn, TaskListOut,
+    TaskParseOut, TaskRewriteIn, TaskRewriteOut,
     TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut, VariantGenerateIn, VariantIn, VariantPatch,
 )
 from ..i18n import t
-from ..models import AiRequest, ExamSession, ExamVariant, Subject, Task, TaskReport, Topic, User, now
+from ..models import AiRequest, ExamSession, ExamVariant, Quote, Subject, Task, TaskReport, Topic, User, now
 from ..ratelimit import rate_limit
 from .users import _image_type
 
@@ -279,6 +281,54 @@ async def ai_rewrite(data: TaskRewriteIn, db: AsyncSession = Depends(get_db)):
     return TaskRewriteOut(**{k: v for k, v in res.__dict__.items() if k not in ("answer_expr", "params")}, meta=res.meta())
 
 
+_MAX_PARSE = 20 * 1024 * 1024
+
+
+@router.post("/tasks/parse-file", response_model=TaskParseOut, dependencies=[Depends(rate_limit(20))])
+async def parse_file(request: Request, subject_id: str = Query(max_length=30), db: AsyncSession = Depends(get_db)):
+    """Screenshot, photo or PDF (raw body) → tasks with LaTeX text, options, source answer/solution and cropped figures."""
+    subject = await _get(db, Subject, subject_id, "subject_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > _MAX_PARSE:
+            raise HTTPException(413, t("file_too_large"))
+    try:
+        with track() as usage:
+            res = await ai_parse.parse(data, subject.name)
+    except ai_parse.ParseError as e:
+        raise HTTPException(400, t(str(e), pages=ai_parse.MAX_PAGES))
+    except ai_tasks.RewriteError:
+        raise HTTPException(502, t("parse_failed"))
+    finally:
+        await _log_usage(db, usage, "parse")
+    return TaskParseOut(tasks=[t_.__dict__ for t_ in res.tasks], pages=res.pages, failed_pages=res.failed_pages)
+
+
+@router.post("/tasks/ai-complete", response_model=TaskCompleteOut, dependencies=[Depends(rate_limit(60))])
+async def ai_complete(data: TaskCompleteIn, db: AsyncSession = Depends(get_db)):
+    """A parsed task: the AI solves it — fills in a missing answer (checked by the blind solver) or checks the given
+    one, writes a missing solution, picks topic/skills/difficulty and distractor notes."""
+    subject = await _get(db, Subject, data.subject_id, "subject_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    options = [o for o in data.options if o.strip()] if data.kind != "short" else []
+    src = ai_tasks.Source(subject=subject.name, part="A" if options else "B", kind=data.kind if options else "short",
+                          text=data.text, options=options, answer=data.answer, solution=data.solution.strip(),
+                          topic=data.topic.strip(), topics=await content_ai.topic_titles(db, subject.id),
+                          skills=await content_ai.skill_vocab(db, subject.id))
+    try:
+        with track() as usage:
+            res = await ai_parse.complete(src, data.figure_note.strip())
+    except ai_tasks.RewriteError:
+        raise HTTPException(502, t("ai_complete_failed"))
+    finally:
+        await _log_usage(db, usage, "complete")
+    return TaskCompleteOut(**res.__dict__, meta=res.meta())
+
+
 async def _log_usage(db: AsyncSession, usage, kind: str, task_id: uuid.UUID | None = None) -> None:
     if usage.calls:
         db.add(usage_row(usage, kind, None, task_id))
@@ -512,9 +562,47 @@ async def generate_variant(data: VariantGenerateIn, db: AsyncSession = Depends(g
     return await _variant_out(db, v)
 
 
+# ---- quotes ----
+
+@router.get("/quotes", response_model=list[QuoteOut])
+async def quotes(db: AsyncSession = Depends(get_db)):
+    return (await db.scalars(select(Quote).order_by(Quote.position, Quote.created_at))).all()
+
+
+@router.post("/quotes", response_model=QuoteOut, status_code=201)
+async def create_quote(data: QuoteIn, db: AsyncSession = Depends(get_db)):
+    x = Quote(**data.model_dump(), position=(await db.scalar(select(func.max(Quote.position))) or 0) + 1)
+    db.add(x)
+    await db.commit()
+    return QuoteOut.model_validate(x)
+
+
+@router.patch("/quotes/{qid}", response_model=QuoteOut)
+async def update_quote(qid: uuid.UUID, data: QuotePatch, db: AsyncSession = Depends(get_db)):
+    x = await _get(db, Quote, qid, "quote_not_found")
+    for k, v in data.model_dump(exclude_none=True).items():
+        setattr(x, k, v)
+    await db.commit()
+    return QuoteOut.model_validate(x)
+
+
+@router.delete("/quotes/{qid}", status_code=204)
+async def delete_quote(qid: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    await db.delete(await _get(db, Quote, qid, "quote_not_found"))
+    await db.commit()
+
+
 # ---- task images (public): stable /api/task-images/* URLs redirect to a presigned B2 URL ----
 
 public = APIRouter(tags=["content"], dependencies=[Depends(rate_limit(300))])
+
+
+@public.get("/quotes", response_model=list[QuotePublicOut])
+async def public_quotes(db: AsyncSession = Depends(get_db)):
+    """Active quotes for the site widgets; empty list → the frontend falls back to its built-in set."""
+    rows = (await db.execute(select(Quote.text, Quote.author).where(Quote.is_active.is_(True))
+                             .order_by(Quote.position, Quote.created_at))).all()
+    return [QuotePublicOut(text=text, author=author) for text, author in rows]
 
 
 @public.get("/task-images/{name}")

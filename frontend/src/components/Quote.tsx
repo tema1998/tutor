@@ -1,13 +1,14 @@
 import { ChevronLeft, ChevronRight, Quote as QuoteIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useI18n } from "../i18n";
-import { randomQuotes } from "../quotes";
+import { randomQuotes, useQuotes } from "../quotes";
 
 const PAGE = 5;
 
 export function QuoteCard({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
-  const [quotes] = useState(() => randomQuotes(PAGE));
+  const pool = useQuotes();
+  const quotes = useMemo(() => randomQuotes(PAGE, pool), [pool]);
   const [pos, setPos] = useState(0);
   const q = quotes[pos];
   const step = (d: number) => setPos((pos + d + quotes.length) % quotes.length);

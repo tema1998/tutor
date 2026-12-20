@@ -336,3 +336,15 @@ class TaskReport(Base):
     message: Mapped[str] = mapped_column(String(1000), default="")
     status: Mapped[str] = mapped_column(String(10), default="new", index=True)  # new | fixed | rejected
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Quote(Base):
+    """A motivational quote shown on the site (sidebar, dashboard card); managed from the admin panel."""
+    __tablename__ = "quotes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    text: Mapped[str] = mapped_column(Text)
+    author: Mapped[str] = mapped_column(String(120), default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

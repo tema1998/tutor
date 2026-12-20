@@ -1,5 +1,10 @@
-/** Motivational quotes from physicists, mathematicians and Russian writers. */
-export const QUOTES: { text: string; author: string }[] = [
+import { useEffect, useState } from "react";
+import { api } from "./api";
+
+export type QuoteItem = { text: string; author: string };
+
+/** Motivational quotes from physicists, mathematicians and Russian writers — fallback when /api/quotes is empty or unreachable. */
+export const QUOTES: QuoteItem[] = [
   // Physicists and mathematicians
   { text: "Важно не переставать задавать вопросы. Любопытство существует не просто так.", author: "Альберт Эйнштейн" },
   { text: "Воображение важнее знаний. Знания ограничены, воображение охватывает весь мир.", author: "Альберт Эйнштейн" },
@@ -40,19 +45,40 @@ export const QUOTES: { text: string; author: string }[] = [
   { text: "Пятнадцать минут каждый день сильнее, чем пять часов раз в месяц.", author: "Skillio" },
 ];
 
+let server: QuoteItem[] | null = null;
+let requested = false;
+const listeners = new Set<() => void>();
+
+/** Quotes currently shown on the site: the admin-managed set once loaded, otherwise the built-in fallback. */
+export function useQuotes(): QuoteItem[] {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const onChange = () => bump((x) => x + 1);
+    listeners.add(onChange);
+    if (!requested) {
+      requested = true;
+      api<QuoteItem[]>("/quotes").then((rows) => {
+        if (rows.length) { server = rows; listeners.forEach((f) => f()); }
+      }).catch(() => {});
+    }
+    return () => { listeners.delete(onChange); };
+  }, []);
+  return server ?? QUOTES;
+}
+
 /** A random quote, avoiding the excluded index if possible. */
-export function randomQuote(exclude = -1) {
+export function randomQuote(exclude = -1, pool: QuoteItem[] = QUOTES) {
   let i = exclude;
-  while (i === exclude && QUOTES.length > 1) i = Math.floor(Math.random() * QUOTES.length);
-  return { ...QUOTES[i], index: i };
+  while (i === exclude && pool.length > 1) i = Math.floor(Math.random() * pool.length);
+  return { ...pool[i], index: i };
 }
 
 /** `n` distinct random quotes in random order. */
-export function randomQuotes(n: number) {
-  const idx = QUOTES.map((_, i) => i);
+export function randomQuotes(n: number, pool: QuoteItem[] = QUOTES) {
+  const idx = pool.map((_, i) => i);
   for (let i = idx.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
-  return idx.slice(0, Math.min(n, QUOTES.length)).map((i) => QUOTES[i]);
+  return idx.slice(0, Math.min(n, pool.length)).map((i) => pool[i]);
 }
