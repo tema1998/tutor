@@ -16,7 +16,7 @@ OPTIONAL = [
 DEFAULTS = {
     "SITE_ADDRESS": ":80",
     "WEB_HTTP_PORT": "127.0.0.1:8000",
-    "WEB_HTTPS_PORT": "127.0.0.1:8443",
+    "WEB_HTTPS_PORT": "127.0.0.1:8444",
     "COOKIE_SECURE": "true",
     "APP_NAME": "Skillio",
 }
