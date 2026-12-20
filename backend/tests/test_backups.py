@@ -103,3 +103,46 @@ def test_dump_errors(monkeypatch):
     monkeypatch.setattr(backups.subprocess, "run", missing)
     with pytest.raises(backups.BackupError, match="backup_dump_unavailable"):
         backups.backup_to_b2("key")
+
+
+def test_dump_upload_and_cleanup(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(backups, "available", lambda: True)
+    paths = []
+    def dump(command, **kwargs):
+        assert command[:3] == ["pg_dump", "--format=custom", "--no-password"]
+        assert kwargs["timeout"] == 3600 and kwargs["check"]
+        assert kwargs["stderr"] == backups.subprocess.DEVNULL
+        path = Path(command[-1])
+        path.write_bytes(b"PGDMP-test")
+        paths.append(path)
+    upload = Mock()
+    monkeypatch.setattr(backups.subprocess, "run", dump)
+    monkeypatch.setattr(storage, "upload_backup", upload)
+    assert backups.backup_to_b2("database-backups/test.dump") == 10
+    upload.assert_called_once_with("database-backups/test.dump", paths[0])
+    assert not paths[0].exists()
+    upload.side_effect = RuntimeError("sensitive storage error")
+    with pytest.raises(backups.BackupError, match="^backup_upload_failed$"):
+        backups.backup_to_b2("database-backups/test.dump")
+    assert not paths[-1].exists()
+
+
+def test_dump_timeout_and_empty_file(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(backups, "available", lambda: True)
+    upload = Mock()
+    monkeypatch.setattr(storage, "upload_backup", upload)
+    def timeout(*args, **kwargs):
+        raise backups.subprocess.TimeoutExpired("pg_dump", 3600)
+    monkeypatch.setattr(backups.subprocess, "run", timeout)
+    with pytest.raises(backups.BackupError, match="^backup_dump_failed$"):
+        backups.backup_to_b2("key")
+    def empty(command, **kwargs):
+        Path(command[-1]).touch()
+    monkeypatch.setattr(backups.subprocess, "run", empty)
+    with pytest.raises(backups.BackupError, match="^backup_dump_failed$"):
+        backups.backup_to_b2("key")
+    upload.assert_not_called()
