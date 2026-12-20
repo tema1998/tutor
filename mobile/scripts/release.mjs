@@ -60,8 +60,8 @@ function build() {
   const manifest = { version, versionCode, builtAt: started.toISOString(), sourceHash, url: `/downloads/${filename}`, size: statSync(apk).size, sha256: createHash("sha256").update(readFileSync(apk)).digest("hex") };
   writeFileSync(join(output, "latest.json.tmp"), JSON.stringify(manifest, null, 2));
   renameSync(join(output, "latest.json.tmp"), join(output, "latest.json"));
-  const desktop = join(process.env.USERPROFILE, "Desktop");
-  if (existsSync(desktop)) copyFileSync(apk, join(desktop, "Skillio.apk"));
+  const desktop = process.env.USERPROFILE ? join(process.env.USERPROFILE, "Desktop") : null;
+  if (desktop && existsSync(desktop)) copyFileSync(apk, join(desktop, "Skillio.apk"));
   console.log(`Published ${filename}`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
