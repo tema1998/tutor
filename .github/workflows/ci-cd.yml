@@ -128,6 +128,7 @@ jobs:
         with: { name: skillio-apk, path: bundle/downloads }
       - name: Build docker images
         run: |
+          mkdir -p bundle
           docker build -t "skillio-backend:${{ github.sha }}" ./backend
           docker build -t "skillio-web:${{ github.sha }}" --build-arg "VITE_ADMIN_PATH=${VITE_ADMIN_PATH:-/control-room}" ./frontend
           docker save "skillio-backend:${{ github.sha }}" | gzip > bundle/backend-image.tar.gz
