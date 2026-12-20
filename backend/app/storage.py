@@ -1,5 +1,6 @@
 import logging
 from functools import lru_cache
+from pathlib import Path
 
 import boto3
 from botocore.config import Config
@@ -31,6 +32,16 @@ def _client():
 async def put(key: str, data: bytes, content_type: str) -> None:
     await run_in_threadpool(
         lambda: _client().put_object(Bucket=get_settings().b2_bucket, Key=key, Body=data, ContentType=content_type)
+    )
+
+
+def upload_backup(key: str, path: Path) -> None:
+    acl = _client().get_bucket_acl(Bucket=get_settings().b2_bucket)
+    if any(grant.get("Grantee", {}).get("URI") for grant in acl.get("Grants", [])):
+        raise ValueError("Backup bucket must be private")
+    _client().upload_file(
+        str(path), get_settings().b2_bucket, key,
+        ExtraArgs={"ACL": "private", "ServerSideEncryption": "AES256", "ContentType": "application/octet-stream"},
     )
 
 

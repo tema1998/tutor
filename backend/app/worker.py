@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy import and_, or_, select, update
 
+from . import backups
 from . import tasks as tasks_pkg
 from .config import get_settings
 from .db import SessionLocal, engine
@@ -150,6 +151,9 @@ class Worker:
         log.info("Воркер %s запущен: очереди=%s, задач=%d, параллельно=%d",
                  self.id, ",".join(self.queues or ["*"]), len(REGISTRY), self.concurrency)
         scheduler = asyncio.create_task(self._scheduler()) if PERIODIC else None
+        backup_worker = None
+        if engine.dialect.name == "postgresql" and (self.queues is None or "backups" in self.queues):
+            backup_worker = asyncio.create_task(backups.run_worker(self.stopping))
         while not self.stopping.is_set():
             free = self.concurrency - len(self.running)
             if free <= 0:
@@ -174,6 +178,8 @@ class Worker:
             for t in pending:
                 t.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
+        if backup_worker:
+            await backup_worker
         log.info("Воркер остановлен")
 
 

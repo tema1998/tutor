@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -11,6 +11,34 @@ from .db import Base
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class BackupSchedule(Base):
+    __tablename__ = "backup_schedule"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_backup_schedule_singleton"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    frequency: Mapped[str] = mapped_column(String(6), default="daily")
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)
+    time: Mapped[str] = mapped_column(String(5), default="03:00")
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BackupRun(Base):
+    __tablename__ = "backup_runs"
+    __table_args__ = (Index("ix_backup_runs_status_finished_at", "status", "finished_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    source: Mapped[str] = mapped_column(String(9))
+    status: Mapped[str] = mapped_column(String(9), default="queued")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), unique=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    object_key: Mapped[str | None] = mapped_column(String(180))
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    error: Mapped[str | None] = mapped_column(String(32))
 
 
 class User(Base):

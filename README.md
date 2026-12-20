@@ -75,6 +75,14 @@ To serve a subdomain like `skillio.vol-test.ru`: add an `A` DNS record for the s
 
 If ports 80/443 are already taken by another container: bind the web service to localhost only — `SITE_ADDRESS=:80`, `WEB_HTTP_PORT=127.0.0.1:8000`, `WEB_HTTPS_PORT=127.0.0.1:8443` — and terminate TLS in the existing nginx using `deploy/nginx.skillio.conf` (`certbot certonly --nginx -d skillio.vol-test.ru`, then reload nginx). Still set `PUBLIC_URL`/`TRUSTED_HOSTS`/`COOKIE_SECURE` for the real domain.
 
+## Database backups
+
+In the admin portal, open «Резервные копии» to start a backup, see the history and the latest successful upload, or set a daily or weekly schedule (selected weekdays, Minsk time UTC+3). The background `worker` checks every five seconds. If it was offline, it runs one overdue backup after it returns, then resumes the schedule.
+
+Configure the existing `B2_*` variables with an HTTPS endpoint and a private bucket. The application key must be allowed to write objects under `database-backups/`. Backups request the private ACL and server-side encryption (SSE-B2); they contain sensitive data, so keep access restricted and set a bucket lifecycle rule for this prefix if automatic expiry is needed. The application retains the execution history independently of object expiry. The Docker image includes `pg_dump` 16. For a local worker, install PostgreSQL 16 client tools and put `pg_dump` on `PATH`.
+
+To verify a downloaded archive, run `pg_restore --list database.dump`. Restore it into an empty PostgreSQL database with `pg_restore --exit-on-error --no-owner --no-privileges --dbname=<database> database.dump` using a PostgreSQL 16 client. Keep the worker stopped during a restore and review the restored schedule and queued runs before restarting it.
+
 ## Background jobs
 
 Durable queue in PostgreSQL (`backend/app/queue.py`, worker `backend/app/worker.py`, compose service `worker`) — no Redis needed.

@@ -6,6 +6,17 @@ export const plural = (n: number, one: string, few: string, many: string) => {
 const tasksN = (n: number) => `${n} ${plural(n, "задание", "задания", "заданий")}`;
 
 const ru = {
+  backups: {
+    title: "Резервные копии", lead: "Полная копия PostgreSQL в приватном хранилище Backblaze B2. Расписание работает на сервере независимо от открытой страницы.",
+    unavailable: "Копирование недоступно: проверьте PostgreSQL и настройки B2 на сервере.",
+    enabled: "Автоматическое копирование", frequency: "Как часто", daily: "Каждый день", weekly: "По дням недели",
+    time: "Время (Минск, UTC+3)", days: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+    schedule: "Расписание", saved: "Расписание сохранено", run: "Создать копию сейчас", queued: "Копирование поставлено в очередь",
+    lastAttempt: "Последний запуск", lastSuccess: "Последняя успешная копия", next: "Следующий запуск", history: "История копирования",
+    never: "Ещё не было", disabled: "Отключено", started: "Начато", finished: "Завершено", scheduledFor: "По расписанию на",
+    statuses: { queued: "В очереди", running: "Копирование", succeeded: "Готово", failed: "Ошибка" },
+    sources: { manual: "Вручную", scheduled: "По расписанию" }, size: (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} МБ`,
+  },
   android: {
     nav: "Приложение Android",
     eyebrow: "SKILLIO В ТВОЁМ КАРМАНЕ",

@@ -8,7 +8,7 @@ from .config import get_settings
 from .db import engine
 from .i18n import t
 from .routers import (
-    admin, admin_auth, admin_content, auth, billing, exams, family, learning, mistakes, notifications, users,
+    admin, admin_auth, admin_backups, admin_content, auth, billing, exams, family, learning, mistakes, notifications, users,
 )
 
 s = get_settings()
@@ -56,6 +56,7 @@ app.include_router(users.public, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(notifications.admin, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(admin_backups.router, prefix="/api")
 app.include_router(billing.router, prefix="/api")
 app.include_router(billing.hooks, prefix="/api")
 app.include_router(family.router, prefix="/api")

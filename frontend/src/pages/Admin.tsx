@@ -7,6 +7,7 @@ import AdminContent from "./AdminContent";
 import Changelog from "./Changelog";
 import AdminFeedback from "./AdminFeedback";
 import AdminJobs from "./AdminJobs";
+import AdminBackups from "./AdminBackups";
 import AdminMetrics from "./AdminMetrics";
 import AdminQuotes from "./AdminQuotes";
 import { useToast } from "../toast";
@@ -33,7 +34,7 @@ export default function Admin() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"users" | "content" | "quotes" | "metrics" | "feedback" | "jobs" | "changelog">("content");
+  const [tab, setTab] = useState<"users" | "content" | "quotes" | "metrics" | "feedback" | "jobs" | "backups" | "changelog">("content");
   const [failedJobs, setFailedJobs] = useState(0);
   const [newFb, setNewFb] = useState(0);
 
@@ -79,10 +80,11 @@ export default function Admin() {
         <button role="tab" aria-selected={tab === "metrics"} className={tab === "metrics" ? "active" : ""} onClick={() => setTab("metrics")}>{a.metricsTab}</button>
         <button role="tab" aria-selected={tab === "feedback"} className={tab === "feedback" ? "active" : ""} onClick={() => setTab("feedback")}>{a.feedback}{newFb > 0 && <span className="count">{newFb}</span>}</button>
         <button role="tab" aria-selected={tab === "jobs"} className={tab === "jobs" ? "active" : ""} onClick={() => setTab("jobs")}>{a.jobs}{failedJobs > 0 && <span className="count">{failedJobs}</span>}</button>
+        <button role="tab" aria-selected={tab === "backups"} className={tab === "backups" ? "active" : ""} onClick={() => setTab("backups")}>{t.backups.title}</button>
         <button role="tab" aria-selected={tab === "changelog"} className={tab === "changelog" ? "active" : ""} onClick={() => setTab("changelog")}>{t.shell.changelog}</button>
       </div>
 
-      {tab === "changelog" ? <Changelog admin /> : tab === "content" ? <AdminContent /> : tab === "quotes" ? <AdminQuotes /> : tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
+      {tab === "backups" ? <AdminBackups /> : tab === "changelog" ? <Changelog admin /> : tab === "content" ? <AdminContent /> : tab === "quotes" ? <AdminQuotes /> : tab === "metrics" ? <AdminMetrics /> : tab === "feedback" ? <AdminFeedback onCount={setNewFb} /> : tab === "jobs" ? <AdminJobs onCount={setFailedJobs} /> : <>
       <div className="admin-stats">
         {cards.map(([label, value], i) => (
           <motion.div className="glass stat" key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
