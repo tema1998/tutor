@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -42,7 +43,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
 
   apk:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [backend, frontend]
     runs-on: ubuntu-24.04
     environment: production
@@ -70,7 +71,7 @@ jobs:
           if-no-files-found: error
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [backend, frontend, apk]
     runs-on: ubuntu-latest
     environment: production
