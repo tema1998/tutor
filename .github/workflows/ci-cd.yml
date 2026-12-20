@@ -136,7 +136,7 @@ jobs:
       - name: Render server .env from secrets
         run: |
           # Skipped gracefully when secrets are not configured yet — the existing .env on the server stays.
-          python3 deploy/render_env.py && mv production.env bundle/production.env || echo "render_env skipped"
+          python3 deploy/render_env.py && chmod 644 production.env && mv production.env bundle/production.env || echo "render_env skipped"
           cp docker-compose.yml deploy/deploy.sh bundle/
       - name: Upload deploy bundle to the server
         uses: appleboy/scp-action@v0.1.7
