@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_ssl: bool = False
     email_token_hours: int = 24
+    # false = register marks email verified, skips the letter and logs the user in immediately
+    email_verification: bool = True
     reset_token_minutes: int = 30
     rate_limit_enabled: bool = True
     max_body_bytes: int = 64 * 1024
@@ -42,6 +44,7 @@ class Settings(BaseSettings):
     b2_application_key: str = ""
     b2_bucket: str = ""
     max_avatar_bytes: int = 256 * 1024
+    max_parse_file_bytes: int = 20 * 1024 * 1024
     worker_queues: str = ""
     worker_concurrency: int = 4
     worker_poll_seconds: float = 1.0

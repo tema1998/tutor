@@ -54,6 +54,15 @@ async def test_full_flow(client):
     assert (await client.get("/api/me", headers=h)).status_code == 401
 
 
+async def test_register_with_email_verification_disabled(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "email_verification", False)
+    r = await client.post("/api/auth/register", json=REG)
+    assert r.status_code == 201
+    assert r.json()["access_token"]
+    h = {"Authorization": "Bearer " + r.json()["access_token"]}
+    assert (await client.get("/api/me", headers=h)).json()["email_verified"] is True
+
+
 async def test_unauthorized(client):
     assert (await client.get("/api/me")).status_code == 401
 

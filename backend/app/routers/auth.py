@@ -60,7 +60,7 @@ async def _issue(db: AsyncSession, user: User, request: Request, response: Respo
 
 
 @router.post("/register", status_code=201, dependencies=[Depends(rate_limit(5))])
-async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
+async def register(data: RegisterIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     if not data.accept_terms:
         raise HTTPException(400, t("consent_needed"))
     email = data.email.lower()
@@ -78,9 +78,13 @@ async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
         )
         db.add(user)
         await db.flush()
-    await email_tasks.send_verification.defer(db, user_id=str(user.id))
+    if s.email_verification:
+        await email_tasks.send_verification.defer(db, user_id=str(user.id))
+        await db.commit()
+        return {"detail": t("verification_sent")}
+    user.email_verified = True
     await db.commit()
-    return {"detail": t("verification_sent")}
+    return await _issue(db, user, request, response)
 
 
 @router.post("/verify-email", response_model=TokenOut)
@@ -129,8 +133,9 @@ async def resend_verification(data: EmailIn, db: AsyncSession = Depends(get_db))
 
 @router.post("/forgot-password", dependencies=[Depends(rate_limit(3))])
 async def forgot_password(data: EmailIn, db: AsyncSession = Depends(get_db)):
+    s = get_settings()
     user = await db.scalar(select(User).where(User.email == data.email.lower()))
-    if user and user.email_verified and user.is_active:
+    if user and user.is_active and (user.email_verified or not s.email_verification):
         await email_tasks.send_password_reset.defer(db, user_id=str(user.id))
         await db.commit()
     return {"detail": t("email_sent_if_exists")}
@@ -171,7 +176,7 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
         log.info("login_failed ip=%s", client_ip(request))
         raise HTTPException(401, t("invalid_credentials"))
     user.failed_logins, user.locked_until = 0, None
-    if not user.email_verified:
+    if s.email_verification and not user.email_verified:
         await db.commit()
         raise HTTPException(403, t("verify_email_first"))
     return await _issue(db, user, request, response)

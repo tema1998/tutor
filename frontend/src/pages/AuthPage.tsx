@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, GraduationCap, HeartHandshake, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, setToken, type TokenOut } from "../api";
 import { useAuth } from "../auth";
 import { Field, GoogleButton, Logo, Orbit, Toggles } from "../components/bits";
 import { QuoteCard } from "../components/Quote";
@@ -11,7 +11,7 @@ import { useToast } from "../toast";
 
 export default function AuthPage({ mode }: { mode: "login" | "register" }) {
   const reg = mode === "register";
-  const { signIn } = useAuth();
+  const { signIn, setUser } = useAuth();
   const { t } = useI18n();
   const a = t.auth, c = t.common;
   const toast = useToast();
@@ -32,8 +32,9 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     try {
       if (reg) {
-        await api("/auth/register", { body: { email: f.email, password: f.password, accept_terms: terms, role } });
-        setSent(true);
+        const r = await api<TokenOut | { detail: string }>("/auth/register", { body: { email: f.email, password: f.password, accept_terms: terms, role } });
+        // with EMAIL_VERIFICATION=false the backend signs the user in right away
+        if ("access_token" in r) { setToken(r.access_token); setUser(r.user); } else setSent(true);
       } else {
         await signIn("/auth/login", { email: f.email, password: f.password });
       }

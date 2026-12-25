@@ -120,6 +120,8 @@ jobs:
       GROQ_VISION_MODEL: ${{ secrets.GROQ_VISION_MODEL }}
       GROQ_MAX_TOKENS: ${{ secrets.GROQ_MAX_TOKENS }}
       WORKER_CONCURRENCY: ${{ secrets.WORKER_CONCURRENCY }}
+      # temporary: email verification is off until the repo variable EMAIL_VERIFICATION=true is set
+      EMAIL_VERIFICATION: ${{ vars.EMAIL_VERIFICATION || 'false' }}
       FRONT_PROXY_NETWORK: ${{ secrets.FRONT_PROXY_NETWORK }}
     steps:
       - uses: actions/checkout@v4

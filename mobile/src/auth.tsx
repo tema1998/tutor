@@ -51,7 +51,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return true;
     },
     async signUp({ email, password, role }) {
-      const r = await api<{ detail: string }>("/auth/register", { body: { email, password, role, accept_terms: true } });
+      const r = await api<TokenOut | { detail: string }>("/auth/register", { body: { email, password, role, accept_terms: true } });
+      // with EMAIL_VERIFICATION=false the backend signs the user in right away
+      if ("access_token" in r) { await start(r); return ""; }
       return r.detail;
     },
     async signOut() {
