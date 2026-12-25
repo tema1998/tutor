@@ -25,7 +25,8 @@
 		reverse_proxy api:8000
 	}
 
-	handle /api/admin/content/tasks/upload-image /api/admin/content/tasks/parse-file {
+	@contentUpload path /api/admin/content/tasks/upload-image /api/admin/content/tasks/parse-file
+	handle @contentUpload {
 		request_body {
 			max_size 21MB
 		}
