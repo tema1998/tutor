@@ -29,7 +29,8 @@ jobs:
       - name: Migrations and queue tests on PostgreSQL
         env: { DATABASE_URL: "postgresql+asyncpg://app:app@localhost:5432/app", RATE_LIMIT_ENABLED: "false" }
         run: alembic upgrade head && pytest -q tests/test_queue.py
-      - run: pip install pip-audit && pip-audit -r requirements.txt
+      # ImageMath is not used; remove the ignore once Pillow 13.1.0 (fix for CVE-2026-137940) is released
+      - run: pip install pip-audit && pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest
