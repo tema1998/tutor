@@ -57,7 +57,7 @@ jobs:
       - name: Skip when mobile/ is unchanged
         id: check
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ] || git diff --name-only "${{ github.event.before }} ${{ github.sha }}" | grep -q '^mobile/'; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ] || ! git diff --quiet "${{ github.event.before }}" "${{ github.sha }}" -- mobile/ .github/workflows/ci-cd.yml; then
             echo needed=true >> "$GITHUB_OUTPUT"
           else
             echo needed=false >> "$GITHUB_OUTPUT"

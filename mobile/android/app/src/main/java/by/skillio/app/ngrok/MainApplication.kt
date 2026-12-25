@@ -1,4 +1,4 @@
-package by.skillio.app
+package by.skillio.app.ngrok
 
 import android.app.Application
 import android.content.res.Configuration

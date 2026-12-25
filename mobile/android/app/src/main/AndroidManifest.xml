@@ -24,8 +24,8 @@
         <action android:name="android.intent.action.VIEW"/>
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="skillio"/>
-        <data android:scheme="by.skillio.app"/>
+        <data android:scheme="skillio-ngrok"/>
+        <data android:scheme="by.skillio.app.ngrok"/>
       </intent-filter>
     </activity>
   </application>

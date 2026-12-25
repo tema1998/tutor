@@ -1,4 +1,4 @@
-package by.skillio.app
+package by.skillio.app.ngrok
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
