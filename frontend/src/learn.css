@@ -153,7 +153,9 @@
 .task-points { margin-left: auto; }
 .diff-meter { position: relative; width: 64px; height: 7px; border-radius: 4px; flex: none; background: linear-gradient(90deg, #38a169, #d69e2e 50%, #dd3a3a); opacity: .9; }
 .diff-meter i { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line); transform: translate(-50%, -50%); }
+.csv-grid { display: grid; gap: 14px; }
 .csv-drop { display: grid; place-items: center; gap: 10px; padding: 48px 20px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; text-align: center; color: var(--muted); }
+.scan-sols { justify-self: start; }
 .csv-drop:hover { border-color: var(--a1); }
 .csv-row { padding: 16px 0; border-top: 1px solid var(--line); }
 .csv-row.bad { border-left: 3px solid #dd3a3a; padding-left: 12px; }

@@ -59,7 +59,7 @@ EXTRACTED = _obj({"tasks": {"type": "array", "items": _obj({
     "options": _ARR,
     "answer": _ARR,
     "solution": _STR,
-    "figures": {"type": "array", "items": _obj({"box": {"type": "array", "items": {"type": "number"}}, "description": _STR})},
+    "figures": {"type": "array", "items": _obj({"box": {"type": "array", "items": {"type": "number"}}, "id": _STR, "description": _STR})},
 })}})
 COMPLETED = _obj({"kind": _KIND, "answer": _ARR, "solution": _STR, "topic": _STR, "skills": _ARR,
                   "difficulty": {"type": "integer"}, "option_notes": _ARR})
@@ -82,8 +82,11 @@ EXTRACT_SYSTEM = r"""Ты переносишь задания по предме�
 - solution — решение, только если оно напечатано на изображении: дословно, формулы — LaTeX в $…$, без строк «Ответ…»
   и «Правильный ответ указан…»; иначе "";
 - figures — рисунки, графики, схемы, фотографии и таблицы, которые относятся к условию (не к решению):
-  box — [x0, y0, x1, y1]: прямоугольник, охватывающий рисунок целиком со всеми подписями, но без соседнего текста
-  условия, в долях 0–1000 от ширины и высоты изображения (0, 0 — левый верхний угол);
+  если на изображении есть красные и синие рамки с метками Р1, Р2… — это уже найденные области: для рисунка верни
+  id ("1", "2"…), а box оставь пустым. Выбирай только рамки с картинкой (график, схема, таблица, фото);
+  рамка с обычным текстом условия — НЕ рисунок;
+  иначе box — [x0, y0, x1, y1]: прямоугольник рисунка целиком со всеми подписями, но без соседнего текста условия,
+  в пикселях изображения (0, 0 — левый верхний угол; размеры — в пользовательском сообщении);
   description — подробное описание для того, кто рисунка не видит: все надписи, буквы, числа, шкалы и показания
   приборов, оси и форма графика, количество клеток, элементы схемы и их соединение, все ячейки таблицы — так, чтобы
   по описанию можно было решить задание.
@@ -157,17 +160,144 @@ def _image(data: bytes) -> Image.Image:
         raise ParseError("parse_bad_file")
 
 
+Box = tuple[float, float, float, float]
+
+
 @dataclass
 class Page:
     """A page or a horizontal band of it: what one vision request sees."""
     image: Image.Image
     text: str = ""  # PDF text layer of this band
-    boxes: list[tuple[float, float, float, float]] = field(default_factory=list)  # drawing objects, px of `image`
+    texts: list[Box] = field(default_factory=list)  # PDF text objects, px of `image`
+    draws: list[Box] = field(default_factory=list)  # PDF path/image objects, px of `image`
+    clusters: list[Box] = field(default_factory=list)  # figure candidates shown as Р1, Р2… on the model image
+
+    def split(self, y0: int, y1: int, text: str = "") -> "Page":
+        texts = [(a, max(b, y0) - y0, c, min(d, y1) - y0) for a, b, c, d in self.texts if d > y0 and b < y1]
+        draws = [(a, max(b, y0) - y0, c, min(d, y1) - y0) for a, b, c, d in self.draws if d > y0 and b < y1]
+        img = self.image.crop((0, y0, self.image.width, y1))
+        clusters = _clusters(draws, texts) if draws else _raster_clusters(img)
+        return Page(img, text, texts, draws, clusters)
 
 
-def band(page: Page, y0: int, y1: int, text: str = "") -> Page:
-    boxes = [(a, max(b, y0) - y0, c, min(d, y1) - y0) for a, b, c, d in page.boxes if d > y0 and b < y1]
-    return Page(page.image.crop((0, y0, page.image.width, y1)), text, boxes)
+def _overlap(a: Box, b: Box, gap: float = 0) -> bool:
+    return not (a[2] + gap < b[0] or b[2] + gap < a[0] or a[3] + gap < b[1] or b[3] + gap < a[1])
+
+
+def _clusters(draws: list[Box], texts: list[Box]) -> list[Box]:
+    """Drawing-object clusters big enough to be figures, each grown over the objects touching it (labels/numbers)."""
+    gap, area = 12.0, 300.0
+    clusters: list[Box] = []
+    for b in sorted(draws, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True):
+        if (b[2] - b[0]) * (b[3] - b[1]) < area:
+            continue
+        merged = [i for i, c in enumerate(clusters) if _overlap(c, b, gap)]
+        nb = (min([b[0]] + [clusters[i][0] for i in merged]), min([b[1]] + [clusters[i][1] for i in merged]),
+              max([b[2]] + [clusters[i][2] for i in merged]), max([b[3]] + [clusters[i][3] for i in merged]))
+        for i in sorted(merged, reverse=True):
+            clusters.pop(i)
+        clusters.append(nb)
+    out = []
+    for c in clusters:
+        grown = c
+        for _ in range(2):  # labels sit right next to the figure; labels' labels touch the labels
+            near = [b for b in draws + texts if _overlap(grown, b, 8)]
+            if not near:
+                break
+            grown = (min([grown[0]] + [b[0] for b in near]), min([grown[1]] + [b[1] for b in near]),
+                     max([grown[2]] + [b[2] for b in near]), max([grown[3]] + [b[3] for b in near]))
+        if (grown[2] - grown[0] >= 24 and grown[3] - grown[1] >= 24
+                and (grown[2] - grown[0]) * (grown[3] - grown[1]) >= area):
+            out.append(grown)
+    return sorted(out, key=lambda c: (c[1], c[0]))
+
+
+def _merge_boxes(boxes: list[Box], gx: float, gy: float) -> list[Box]:
+    out: list[Box] = []
+    for b in sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True):
+        merged = [i for i, c in enumerate(out)
+                  if not (c[2] + gx < b[0] or b[2] + gx < c[0] or c[3] + gy < b[1] or b[3] + gy < c[1])]
+        nb = (min([b[0]] + [out[i][0] for i in merged]), min([b[1]] + [out[i][1] for i in merged]),
+              max([b[2]] + [out[i][2] for i in merged]), max([b[3]] + [out[i][3] for i in merged]))
+        for i in sorted(merged, reverse=True):
+            out.pop(i)
+        out.append(nb)
+    return out
+
+
+def _raster_clusters(img: Image.Image) -> list[Box]:
+    """Figure candidates on a raster page: dark/colored pixels → connected runs → merged boxes; dense, big ones win.
+    Text stays many thin line-boxes (filtered by height/density), a figure is one large dense blob."""
+    k = min(1.0, 700 / img.width)
+    small = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k)))) if k < 1 else img
+    W, H = small.size
+    if W * H > 700 * 2000:
+        return []
+    px = small.load()
+    rows: list[list[list[int]]] = []  # x-runs of "ink" per row
+    for y in range(H):
+        runs, x0 = [], -1
+        for x in range(W):
+            r, g, b = px[x, y][:3]
+            if min(r, g, b) < 190 or max(r, g, b) - min(r, g, b) > 45:
+                x0 = x if x0 < 0 else x0
+            elif x0 >= 0:
+                runs.append([x0, x])
+                x0 = -1
+        if x0 >= 0:
+            runs.append([x0, W])
+        rows.append(runs)
+    # connected components: runs of adjacent rows that overlap → same component
+    parent: list[int] = []
+    ids: list[list[int]] = []  # component id per run
+    bounds: list[list[float]] = []  # x0, y0, x1, y1 per component
+
+    def root(a: int) -> int:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for y, runs in enumerate(rows):
+        ids.append([])
+        for x0, x1 in runs:
+            cid = len(parent)
+            parent.append(cid)
+            bounds.append([x0, y, x1, y + 1])
+            ids[-1].append(cid)
+            if y:
+                for p, (px0, px1) in enumerate(rows[y - 1]):
+                    if px0 <= x1 + 1 and x0 - 1 <= px1:
+                        ra, rb = root(cid), root(ids[y - 1][p])
+                        if ra != rb:
+                            parent[ra] = rb
+                            b = bounds[rb]
+                            b[0], b[1] = min(b[0], bounds[cid][0]), min(b[1], bounds[cid][1])
+                            b[2], b[3] = max(b[2], bounds[cid][2]), max(b[3], bounds[cid][3])
+    seen = {root(ids[y][i]) for y in range(H) for i in range(len(rows[y]))}
+    boxes = [tuple(bounds[c]) for c in seen]
+    gx, gy = max(6.0, 0.016 * W), max(3.0, 0.007 * H)
+    for _ in range(3):
+        merged = _merge_boxes(boxes, gx, gy)
+        if merged == boxes:
+            break
+        boxes = merged
+    ink = [row[:] for row in rows]
+
+    def density(b: Box) -> float:
+        area = 0
+        for y in range(int(b[1]), min(int(b[3]), H)):
+            area += sum(min(b[2], r[1]) - max(b[0], r[0]) for r in ink[y] if r[1] > b[0] and r[0] < b[2])
+        return area / max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
+
+    out = []
+    for b in boxes:
+        w, h = b[2] - b[0], b[3] - b[1]
+        if w * h >= 0.6 * W * H or w < 40 or h < 22 or w > 0.55 * W:
+            continue  # tiny, whole-page, or wider than a figure: a text column is not a figure
+        if density(b) >= 0.28:
+            out.append((b[0] / k, b[1] / k, b[2] / k, b[3] / k))
+    return sorted(out, key=lambda c: (c[1], c[0]))
 
 
 def white_cut(img: Image.Image, lo: float = 0.35, hi: float = 0.65) -> int:
@@ -193,7 +323,8 @@ def _clean(s: str) -> str:
 def load_page(data: bytes, n: int) -> list[Page]:
     """Page `n` (0-based) as bands for the vision model: a dense PDF page is split in two between paragraphs."""
     if data[:5] != b"%PDF-":
-        return [Page(_image(data))]
+        img = _image(data)
+        return [Page(img, clusters=_raster_clusters(img))]
     import pypdfium2 as pdfium
 
     doc = pdfium.PdfDocument(data)
@@ -203,25 +334,55 @@ def load_page(data: bytes, n: int) -> list[Page]:
     w, h = page.get_size()
     scale = min(4.0, max(1.0, RENDER_WIDTH / w))
     img = page.render(scale=scale).to_pil().convert("RGB")
-    boxes = []
+    texts, draws = [], []
     for o in page.get_objects(max_depth=0):
-        if o.type == 1:  # text: snapping is driven by drawings, labels are picked up by the margin
-            continue
         left, bottom, right, top = o.get_bounds()
-        if (right - left) * (top - bottom) < 0.5 * w * h:
-            boxes.append((left * scale, (h - top) * scale, right * scale, (h - bottom) * scale))
+        if (right - left) * (top - bottom) < 0.8 * w * h:
+            (texts if o.type == 1 else draws).append((left * scale, (h - top) * scale, right * scale, (h - bottom) * scale))
     tp = page.get_textpage()
-    full = Page(img, "", boxes)
+    full = Page(img, "", texts, draws)
     cuts = [0, img.height]
     if len(tp.get_text_range()) > CHUNK_CHARS:
         cuts.insert(1, white_cut(img))
-    return [band(full, a, b, _clean(tp.get_text_bounded(0, h - b / scale, w, h - a / scale)))
+    return [full.split(a, b, _clean(tp.get_text_bounded(0, h - b / scale, w, h - a / scale)))
             for a, b in zip(cuts, cuts[1:])]
 
 
-def _data_url(img: Image.Image) -> str:
+def _model_image(img: Image.Image) -> Image.Image:
     img = img.copy()
     img.thumbnail((MODEL_SIDE, MODEL_SIDE))
+    return img
+
+
+def _labeled(model: Image.Image, page: Page) -> Image.Image:
+    """The model image with numbered boxes over the figure candidates; labels sit outside so they cover nothing."""
+    if not page.clusters:
+        return model
+    from PIL import ImageDraw, ImageFont
+
+    img = model.copy()
+    d = ImageDraw.Draw(img)
+    kx = model.width / page.image.width
+    size = max(20, int(26 * kx))
+    try:
+        font = ImageFont.truetype("arialbd.ttf", size)
+    except OSError:
+        font = ImageFont.load_default(size=size)
+    for i, (x0, y0, x1, y1) in enumerate(page.clusters):
+        c = "#d32f2f" if i % 2 == 0 else "#1565c0"
+        x0, y0, x1, y1 = x0 * kx, y0 * kx, x1 * kx, y1 * kx
+        d.rectangle((x0, y0, x1, y1), outline=c, width=3)
+        label = f"Р{i + 1}"
+        lb = d.textbbox((0, 0), label, font=font)
+        lw, lh = lb[2] - lb[0] + 6, lb[3] - lb[1] + 4
+        ty = y0 - lh - 2 if y0 - lh - 2 >= 0 else y1 + 2
+        ty = min(ty, img.height - lh)
+        d.rectangle((x0, ty, x0 + lw, ty + lh), fill=c)
+        d.text((x0 + 3, ty + 2 - lb[1]), label, fill="white", font=font)
+    return img
+
+
+def _data_url(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=85)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -229,22 +390,30 @@ def _data_url(img: Image.Image) -> str:
 
 # ---- figures ----
 
-def figure_box(page: Page, box: list[float]) -> tuple[int, int, int, int] | None:
-    """0–1000 model box → image px, snapped to the PDF drawings that lie inside it (the model's boxes are loose)."""
+def figure_box(page: Page, fig: dict[str, Any]) -> tuple[int, int, int, int] | None:
+    """A figure of the task → image px: a labeled cluster (id) is exact; a model box is snapped to the drawings."""
+    W, H = page.image.size
+    pad = 0.018 * W
+    if fig["id"].strip():
+        m = re.fullmatch(r"\D*(\d{1,2})", fig["id"].strip())
+        if m and 1 <= int(m.group(1)) <= len(page.clusters):
+            x0, y0, x1, y1 = page.clusters[int(m.group(1)) - 1]
+            return int(max(0, x0 - pad)), int(max(0, y0 - pad)), int(min(W, x1 + pad)), int(min(H, y1 + pad))
+        return None
+    box = fig["box"]
     if len(box) < 4:
         return None
-    W, H = page.image.size
-    v = [min(1000.0, max(0.0, float(x))) / 1000 for x in box[:4]]
-    x0, x1 = sorted((v[0] * W, v[2] * W))
-    y0, y1 = sorted((v[1] * H, v[3] * H))
+    model = _model_image(page.image)
+    kx, ky = W / model.width, H / model.height
+    x0, x1 = sorted((float(box[0]) * kx, float(box[2]) * kx))
+    y0, y1 = sorted((float(box[1]) * ky, float(box[3]) * ky))
     if x1 - x0 < 8 or y1 - y0 < 8:
         return None
     m = 0.02 * W
-    inside = [b for b in page.boxes if b[0] >= x0 - m and b[1] >= y0 - m and b[2] <= x1 + m and b[3] <= y1 + m]
+    inside = [b for b in page.draws if b[0] >= x0 - m and b[1] >= y0 - m and b[2] <= x1 + m and b[3] <= y1 + m]
     if inside:
         x0, y0 = min(b[0] for b in inside), min(b[1] for b in inside)
         x1, y1 = max(b[2] for b in inside), max(b[3] for b in inside)
-    pad = 0.012 * W
     return int(max(0, x0 - pad)), int(max(0, y0 - pad)), int(min(W, x1 + pad)), int(min(H, y1 + pad))
 
 
@@ -285,7 +454,12 @@ async def extract_band(page: Page, subject: str, head: str, solutions: bool) -> 
     if page.text.strip():
         content.append({"type": "text", "text": "Текстовый слой (формул в нём может не быть или они искажены — "
                                                 "сверяй с изображением):\n" + page.text})
-    content.append({"type": "image_url", "image_url": {"url": _data_url(page.image)}})
+    model_img = _model_image(page.image)
+    content.append({"type": "text", "text": f"Размер изображения: {model_img.width}x{model_img.height} пикселей."})
+    if page.clusters:
+        content.append({"type": "text", "text": "На изображение нанесены цветные рамки областей-рисунков, подписанные "
+                                                "Р1, Р2… — для рисунков используй их номера (id), свой box не пиши."})
+    content.append({"type": "image_url", "image_url": {"url": _data_url(_labeled(model_img, page))}})
     system = EXTRACT_SYSTEM.replace("{subject}", subject) + ("" if solutions else NO_SOLUTIONS)
     msg = await groq_chat([{"role": "system", "content": system}, {"role": "user", "content": content}],
                           model=get_settings().groq_vision_model, schema=EXTRACTED, reasoning=None,
@@ -308,7 +482,7 @@ async def extract(page: Page, subject: str, head: str, solutions: bool, depth: i
             raise
         log.info("ai extract: splitting a band of %spx (%r)", page.image.height, e)
     y = white_cut(page.image)
-    top, bottom = band(page, 0, y), band(page, y, page.image.height)
+    top, bottom = page.split(0, y), page.split(y, page.image.height)
     return (await extract(top, subject, head, solutions, depth + 1)
             + await extract(bottom, subject, head + " Это продолжение предыдущего фрагмента.", solutions, depth + 1))
 
@@ -340,8 +514,13 @@ def merge(items: list[tuple[Page, dict[str, Any]]]) -> list[dict[str, Any]]:
 _OPT_NUM = re.compile(r"^\s*(?:\d{1,2}|[А-ДA-E])\s*[).]\s*")
 
 
+_ODD_CHARS = str.maketrans({"\x03": "№", "\x0f": "υ", "\x0e": "", "\x0b": "", "\x0c": "", "\x07": "", "\x08": ""})
+_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f]")
+
+
 def fix_text(s: str, subject: str) -> str:
-    s = decimal_comma(s.strip())
+    # the vision model occasionally emits raw control chars where № and υ should be
+    s = decimal_comma(_CTRL.sub("", s.translate(_ODD_CHARS)).strip())
     return latex_fix(upsilon(s) if "физ" in subject.lower() else s)
 
 
@@ -360,17 +539,17 @@ def normalize(tk: dict[str, Any], subject: str) -> Parsed:
             notes.append(t("parse_note_answer_unread", answer=", ".join(raw)))
     elif raw and not tk["continues_previous"]:
         answer = [fmt(v) if (v := parse_number(a)) is not None else a for a in raw]
-    figure_note = "\n".join(f["description"].strip() for _, f in tk["figs"] if f["description"].strip())
+    figure_note = "\n".join(fix_text(f["description"], subject) for _, f in tk["figs"] if f["description"].strip())
     return Parsed(kind=kind, text=fix_text(tk["text"], subject), options=options, answer=answer, answer_raw=raw,
                   solution=fix_text(tk["solution"], subject), source=tk["source"].strip()[:200],
-                  label=tk["label"].strip()[:20], figure_note=figure_note,
+                  label=tk["label"].strip().strip(".")[:20], figure_note=figure_note,
                   continues_previous=tk["continues_previous"], notes=notes)
 
 
 async def _figure(figs: list[tuple[Page, dict[str, Any]]]) -> tuple[str, list[str]]:
     if not figs:
         return "", []
-    crops = [pg.image.crop(b) for pg, f in figs if (b := figure_box(pg, f["box"]))]
+    crops = [pg.image.crop(b) for pg, f in figs if (b := figure_box(pg, f))]
     if not crops:
         return "", [t("parse_note_figure_missing")]
     if not storage.enabled():
@@ -493,6 +672,8 @@ async def complete(src: Source, picture: str) -> Completed:
         else:
             got = _answer([res if kind == "short" else re.match(r"[\d\s,;и]*", res).group(0)], kind, n)
             status = "ok" if _same(kind, got, own) else "mismatch"
+            if status == "mismatch":
+                notes.append(t("parse_note_solver_differs", solver=_show(kind, got) or solver))
     solution = src.solution or fix_text(data["solution"], src.subject)
     option_notes = [x.strip()[:300] for x in data["option_notes"]][:n] if n else []
     return Completed(kind=kind, answer=answer, solution=solution, topic=(src.topic or data["topic"]).strip()[:200],

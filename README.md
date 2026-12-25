@@ -32,6 +32,13 @@ FastAPI + PostgreSQL + React (Vite, TypeScript, Framer Motion, KaTeX). Built on 
   → the backend evaluates the formula (whitelisted AST) → a blind solver with Python code execution → answers compared, one retry
   with feedback, auto-fix when formula and solver agree. Graphs are redrawn as SVG from data (`render_plot`). `AI_PROVIDER=groq`
   also serves student explanations.
+- **AI scan/PDF import** (Admin → «Контент» → «Импорт заданий» → «Скриншот, фото или PDF», `POST /api/admin/content/tasks/parse-file`
+  + `/parse-file/{id}/pages/{n}` + `/ai-complete`): `backend/app/ai_parse.py` renders PDF pages with pypdfium2, cuts dense pages
+  into bands, marks figure candidates as numbered boxes (vector clusters for PDFs, ink-component clusters for photos/screenshots)
+  and asks the vision model for tasks + figure ids. Crops go to B2 (`task-images/…`). Completion (`ai-complete`) keeps a source
+  answer/solution when present, otherwise the model solves the task and a blind solver double-checks it; it also fills topic,
+  skills, difficulty and option notes. Results land in the same editable table — nothing is saved until «Импортировать».
+  Uploads need the 10MB proxy body limit (`client_max_body_size` in `deploy/nginx.skillio.conf`, `request_body` in `frontend/Caddyfile`).
 - **Plans** (`backend/app/billing/plans.py`): free «Старт» (20 trainer answers/day, 1 mock exam/week, 3 AI/day), «Стандарт», «Премиум».
 - Motivational quotes: `frontend/src/quotes.ts`.
 

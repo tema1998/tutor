@@ -537,18 +537,23 @@ class TaskParsedOut(BaseModel):
     text: str
     options: list[str]
     answer: list[str]
+    answer_raw: list[str]
     solution: str
     source: str
     label: str
     figure_note: str
+    continues_previous: bool
     image_url: str
     notes: list[str]
 
 
+class TaskParseFileOut(BaseModel):
+    file_id: str
+    pages: int
+
+
 class TaskParseOut(BaseModel):
     tasks: list[TaskParsedOut]
-    pages: int
-    failed_pages: list[int]
 
 
 class TaskCompleteIn(BaseModel):

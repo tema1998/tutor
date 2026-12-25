@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { Download, Eye, FileUp, Loader2, Plus, Sparkles, Trash2, Undo2, Upload, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Download, Eye, FileImage, FileUp, Loader2, Plus, Sparkles, Trash2, Undo2, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { useToast } from "../toast";
@@ -16,6 +16,29 @@ export type Row = {
   img: "idle" | "loading" | "done" | "err"; preview: boolean; result?: { ok: boolean; error: string };
   ai?: "loading" | "err"; aiInfo?: AiInfo; orig?: Pick<Row, AiField>;
   skills: string[]; difficulty?: number; option_notes: string[]; ai_meta?: Record<string, unknown>;
+  figure_note?: string; notes?: string[]; answer_raw?: string[]; cont?: boolean;
+};
+
+type ParsedTask = {
+  kind: Kind; text: string; options: string[]; answer: string[]; answer_raw: string[];
+  solution: string; source: string; label: string; figure_note: string; continues_previous: boolean;
+  image_url: string; notes: string[];
+};
+type CompleteOut = {
+  kind: Kind; answer: string[]; solution: string; topic: string; skills: string[]; difficulty: number;
+  option_notes: string[]; status: AiStatus; answer_ai: boolean; claimed: string; ai_answer: string;
+  solver: string; notes: string[]; meta: Record<string, unknown>;
+};
+
+/** 1-based option numbers («3», «1, 4», «14») → 0-based indices, like the backend's `_choice`.
+    Without options (part B) — the first number in the raw text. */
+const mapAnswer = (raw: string[], n: number) => {
+  if (!n) { const m = /\d+(?:[.,]\d+)?/.exec(raw.join(" ")); return m ? [m[0]] : []; }
+  let tokens = raw.flatMap((a) => a.match(/\d+/g) ?? []);
+  if (tokens.length === 1 && tokens[0].length > 1 && [...tokens[0]].every((ch) => +ch >= 1 && +ch <= Math.min(n, 9)))
+    tokens = [...tokens[0]];
+  const idx = [...new Set(tokens.map((x) => +x - 1))].sort((a, b) => a - b).filter((i) => i >= 0 && i < n);
+  return idx.length ? idx.map(String) : [];
 };
 
 type AiStatus = "ok" | "mismatch" | "unchecked";
@@ -92,6 +115,98 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
   const [hint, setHint] = useState("");
   const [aiAll, setAiAll] = useState(false);
   const patch = (i: number, p: Partial<Row>) => setRows((rs) => rs?.map((r, j) => (j === i ? { ...r, ...p } : r)) ?? rs);
+  const [parsing, setParsing] = useState<{ done: number; total: number; phase: "pages" | "tasks" } | null>(null);
+  const [withSols, setWithSols] = useState(true);
+  const acc = useRef<Row[]>([]);
+  const numRef = useRef({ A: 0, B: 0 });
+
+  const parsedToRow = (p: ParsedTask): Row => {
+    const part = p.options.length ? "A" : "B";
+    return {
+      number: part + ++numRef.current[part as "A" | "B"], topic: "", kind: p.kind, text: p.text, image_url: p.image_url,
+      options: p.options, answer: p.answer, solution: p.solution, points: 1,
+      source: p.source || (p.label ? `№ ${p.label}` : ""), is_published: false,
+      img: p.image_url ? "done" : "idle", preview: false, skills: [], option_notes: [],
+      figure_note: p.figure_note, notes: p.notes, answer_raw: p.answer_raw, cont: p.continues_previous,
+    };
+  };
+
+  const addParsed = (tasks: ParsedTask[]) => {
+    for (const p of tasks) {
+      const r = parsedToRow(p);
+      const last = acc.current[acc.current.length - 1];
+      if (r.cont && last) { // a task split by a page break — glue the fragment to it
+        last.text = [last.text, r.text].filter(Boolean).join("\n");
+        last.solution = [last.solution, r.solution].filter(Boolean).join("\n");
+        last.figure_note = [last.figure_note, r.figure_note].filter(Boolean).join("\n");
+        if (r.options.length) {
+          last.options = [...last.options, ...r.options];
+          if (r.kind !== "short") last.kind = r.kind;
+        }
+        if (!last.answer.length) last.answer = last.options.length && r.answer_raw?.length ? mapAnswer(r.answer_raw, last.options.length) : r.answer;
+        if (!last.image_url && r.image_url) { last.image_url = r.image_url; last.img = "done"; }
+        else if (r.image_url) last.notes = [...(last.notes ?? []), c.parseSecondFigure];
+        last.notes = [...(last.notes ?? []), ...(r.notes ?? [])];
+      } else acc.current.push(r);
+    }
+    setRows([...acc.current]);
+  };
+
+  // completion: the AI solves each parsed task — fills a missing answer (blind-checked), solution, topic
+  const completeRow = async (i: number, r: Row) => {
+    patch(i, { ai: "loading" });
+    try {
+      const res = await api<CompleteOut>("/admin/content/tasks/ai-complete", { body: {
+        subject_id: subject, kind: r.kind, text: r.text, options: r.options, answer: r.answer,
+        solution: r.solution, figure_note: r.figure_note ?? "", topic: r.topic === "__new" ? "" : r.topic,
+      } });
+      const known = topics.find((x) => x.title.toLowerCase() === res.topic.trim().toLowerCase());
+      if (res.topic && !known) setNewTopic((m) => ({ ...m, [i]: res.topic }));
+      patch(i, {
+        ai: undefined, kind: res.kind, answer: res.answer, solution: res.solution || r.solution,
+        topic: known ? known.title : res.topic ? "__new" : r.topic, skills: res.skills, difficulty: res.difficulty,
+        option_notes: res.option_notes, ai_meta: res.meta,
+        aiInfo: { status: res.status, claimed: res.claimed, computed: "", solver: res.solver,
+                  notes: [...(r.notes ?? []), ...(res.answer_ai ? [c.aiAnswerMade] : []), ...res.notes],
+                  changes: "", image_strategy: r.image_url ? "keep" : "none", image_note: "", option_notes: res.option_notes },
+      });
+      return true;
+    } catch (e) { patch(i, { ai: "err" }); fail(e); return false; }
+  };
+
+  const completeAll = async () => {
+    setAiAll(true);
+    const queue = acc.current.map((r, i) => ({ r, i })).filter((x) => !x.r.result?.ok);
+    setParsing({ done: 0, total: queue.length, phase: "tasks" });
+    const worker = async () => { for (let x = queue.shift(); x; x = queue.shift()) { await completeRow(x.i, x.r); setParsing((p) => p && { ...p, done: p.done + 1 }); } };
+    await Promise.all([worker(), worker()]);
+    setAiAll(false);
+    setParsing(null);
+  };
+
+  const loadScan = async (f: File) => {
+    setParsing({ done: 0, total: 0, phase: "pages" });
+    try {
+      const up = await api<{ file_id: string; pages: number }>("/admin/content/tasks/parse-file", { blob: f });
+      numRef.current = { A: 0, B: 0 };
+      acc.current = [];
+      setRows([]);
+      let failed = 0;
+      for (let n = 1; n <= up.pages; n++) {
+        setParsing({ done: n - 1, total: up.pages, phase: "pages" });
+        try {
+          const res = await api<{ tasks: ParsedTask[] }>(
+            `/admin/content/tasks/parse-file/${up.file_id}/pages/${n}?subject_id=${encodeURIComponent(subject)}&solutions=${withSols}`,
+            { method: "POST" });
+          addParsed(res.tasks);
+        } catch (e) { failed++; fail(e); }
+      }
+      setParsing(null);
+      if (!acc.current.length) { setRows(null); toast(c.parseEmpty, "err"); return; }
+      if (failed) toast(c.parsePageFailed(failed), "err");
+      await completeAll();
+    } catch (e) { fail(e); setParsing(null); setRows(null); }
+  };
 
   // AI: turn a borrowed task into an independent one (new plot and numbers, verified answer, redrawn graph)
   const rewrite = async (i: number, r: Row) => {
@@ -188,6 +303,18 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
 
   const topicOf = (i: number, r: Row) => (r.topic === "__new" ? (newTopic[i] ?? "").trim() : r.topic);
 
+  // Ctrl+V a screenshot on the start screen — same as picking the file
+  useEffect(() => {
+    if (rows !== null || parsing) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/") || x.type === "application/pdf");
+      if (f) { e.preventDefault(); loadScan(f); }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, parsing]);
+
   return (
     <motion.section className="glass panel" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <div className="panel-top">
@@ -198,14 +325,28 @@ export default function ImportCsv({ subject, topics, onClose }: { subject: strin
         </div>
       </div>
       {!rows ? (
-        <label className="csv-drop">
-          <FileUp size={28} />
-          <span>{c.csvDrop}</span>
-          <small className="muted">{c.csvHint}</small>
-          <input type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && loadFile(e.target.files[0])} />
-        </label>
+        <div className="csv-grid">
+          <label className="csv-drop">
+            <FileUp size={28} />
+            <span>{c.csvDrop}</span>
+            <small className="muted">{c.csvHint}</small>
+            <input type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && loadFile(e.target.files[0])} />
+          </label>
+          <label className="csv-drop">
+            <FileImage size={28} />
+            <span>{c.scanDrop}</span>
+            <small className="muted">{c.scanHint}</small>
+            {parsing ? <small className="muted"><Loader2 size={12} className="spin" /> {c.scanUploading}</small> : null}
+            <input type="file" accept="image/*,.pdf,application/pdf" hidden disabled={!!parsing}
+              onChange={(e) => e.target.files?.[0] && loadScan(e.target.files[0])} />
+          </label>
+          <label className="check scan-sols"><input type="checkbox" checked={withSols} onChange={(e) => setWithSols(e.target.checked)} /><span>{c.scanSols}</span></label>
+        </div>
       ) : (
         <>
+          {parsing && (
+            <p className="muted"><Loader2 size={13} className="spin" /> {parsing.phase === "pages" ? c.scanWorking(Math.min(parsing.done + 1, parsing.total), parsing.total) : c.scanCompleting(parsing.done, parsing.total)}</p>
+          )}
           <p className="muted">{c.importRows(rows.length)}</p>
           <div className="ai-bar">
             <input className="select grow" value={hint} maxLength={500} placeholder={c.aiHint} onChange={(e) => setHint(e.target.value)} />

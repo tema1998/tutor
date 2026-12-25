@@ -14,6 +14,7 @@
 - Working copy uses CRLF (`core.autocrlf=true`): scripted text replacements must normalise line endings.
 - All user-facing text: `frontend/src/i18n/ru.ts` and `backend/app/i18n.py` — no hard-coded strings.
 - AI on Groq: `GROQ_API_KEY` enables task rewriting in the CSV import (`backend/app/ai_tasks.py`, prompts inside); `AI_PROVIDER=groq` for explanations. Tests mock `ai_tasks.groq_chat`.
+- AI scan/PDF import: `backend/app/ai_parse.py` (+ `parse-file`, `…/pages/{n}`, `ai-complete` in `admin_content.py`; UI in `ImportCsv.tsx`). The vision model cannot localize figures: never trust its `box` — figure candidates are computed deterministically (PDF vector-object clusters / raster ink clusters) and drawn as numbered Р-boxes for the model to pick. Qwen's OTPM is small, so `groq_chat` shrinks `max_completion_tokens` on 413/429 and retries.
 - Mistakes/analogs/adaptive trainer live in `backend/app/edu.py` (+ `routers/mistakes.py`, `content_ai.py`); tests in `tests/test_mistakes.py`. SQLite tests don't enforce FKs — flush a new Task before rows that reference it.
 - On Windows `uvicorn --reload` sometimes misses edits: restart the server after backend changes before live checks.
 - Android download page: `/download`; `/app` and `/app/` remain the web dashboard. APKs and `latest.json` are published to ignored `frontend/public/downloads/` and mounted into Caddy; Vite serves the same directory locally.

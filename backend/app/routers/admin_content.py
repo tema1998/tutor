@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, update
@@ -21,7 +22,7 @@ from ..edu_schemas import (
     AiUsageOut, AiUsageRow, AnalogIn, AnalogOut, ImageFetchIn, QuoteIn, QuoteOut, QuotePatch, QuotePublicOut,
     ReportAdminOut, ReportPatch, SubjectAdminOut, SubjectIn,
     SubjectPatch, TaskAdminOut, TaskCompleteIn, TaskCompleteOut, TaskImportIn, TaskImportResult, TaskIn, TaskListOut,
-    TaskParseOut, TaskRewriteIn, TaskRewriteOut,
+    TaskParseFileOut, TaskParseOut, TaskRewriteIn, TaskRewriteOut,
     TopicAdminOut, TopicIn, TopicPatch, VariantAdminOut, VariantGenerateIn, VariantIn, VariantPatch,
 )
 from ..i18n import t
@@ -284,10 +285,9 @@ async def ai_rewrite(data: TaskRewriteIn, db: AsyncSession = Depends(get_db)):
 _MAX_PARSE = 20 * 1024 * 1024
 
 
-@router.post("/tasks/parse-file", response_model=TaskParseOut, dependencies=[Depends(rate_limit(20))])
-async def parse_file(request: Request, subject_id: str = Query(max_length=30), db: AsyncSession = Depends(get_db)):
-    """Screenshot, photo or PDF (raw body) → tasks with LaTeX text, options, source answer/solution and cropped figures."""
-    subject = await _get(db, Subject, subject_id, "subject_not_found")
+@router.post("/tasks/parse-file", response_model=TaskParseFileOut, dependencies=[Depends(rate_limit(20))])
+async def parse_file(request: Request):
+    """Screenshot, photo or PDF (raw body) — kept for the page-by-page reading below; returns its id and page count."""
     if not ai_tasks.enabled():
         raise HTTPException(503, t("ai_rewrite_disabled"))
     data = b""
@@ -296,15 +296,35 @@ async def parse_file(request: Request, subject_id: str = Query(max_length=30), d
         if len(data) > _MAX_PARSE:
             raise HTTPException(413, t("file_too_large"))
     try:
-        with track() as usage:
-            res = await ai_parse.parse(data, subject.name)
+        fid, pages = await run_in_threadpool(ai_parse.save_file, data)
     except ai_parse.ParseError as e:
         raise HTTPException(400, t(str(e), pages=ai_parse.MAX_PAGES))
-    except ai_tasks.RewriteError:
+    return TaskParseFileOut(file_id=fid, pages=pages)
+
+
+@router.post("/tasks/parse-file/{fid}/pages/{n}", response_model=TaskParseOut, dependencies=[Depends(rate_limit(120))])
+async def parse_page(fid: str, n: int, subject_id: str = Query(max_length=30), solutions: bool = True,
+                     db: AsyncSession = Depends(get_db)):
+    """Page n (1-based) → tasks: LaTeX text, options, the source's answer/solution, cropped figures."""
+    subject = await _get(db, Subject, subject_id, "subject_not_found")
+    if not ai_tasks.enabled():
+        raise HTTPException(503, t("ai_rewrite_disabled"))
+    try:
+        data = await run_in_threadpool(ai_parse.read_file, fid)
+        pages = await run_in_threadpool(ai_parse.page_count, data)
+    except ai_parse.ParseError as e:
+        raise HTTPException(404, t(str(e), pages=ai_parse.MAX_PAGES))
+    if not 1 <= n <= pages:
+        raise HTTPException(404, t("parse_file_expired"))
+    try:
+        with track() as usage:
+            res = await ai_parse.parse_page(data, n - 1, pages, subject.name, solutions)
+    except (httpx.HTTPError, KeyError, ValueError, ai_parse.ParseError, ai_tasks.RewriteError):
+        log.exception("parse page failed")
         raise HTTPException(502, t("parse_failed"))
     finally:
         await _log_usage(db, usage, "parse")
-    return TaskParseOut(tasks=[t_.__dict__ for t_ in res.tasks], pages=res.pages, failed_pages=res.failed_pages)
+    return TaskParseOut(tasks=[x.__dict__ for x in res])
 
 
 @router.post("/tasks/ai-complete", response_model=TaskCompleteOut, dependencies=[Depends(rate_limit(60))])
