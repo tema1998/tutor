@@ -152,14 +152,19 @@ async def groq_chat(
     if tools:
         body["tools"] = tools
     async with httpx.AsyncClient(timeout=timeout) as c:
-        for attempt in range(6):
+        for attempt in range(8):
             r = await c.post(f"{s.groq_base_url}/chat/completions", json=body,
                              headers={"Authorization": f"Bearer {s.groq_api_key}"})
-            over = re.search(r"Limit (\d+), Requested (\d+)", r.text) if r.status_code == 413 else None
-            if over and body["max_completion_tokens"] > 1500 and attempt < 5:  # prompt + completion > tokens/min cap
-                body["max_completion_tokens"] -= int(over.group(2)) - int(over.group(1)) + 300
+            over = re.search(r"Limit (\d+), Requested (\d+)", r.text) if r.status_code in (413, 429) else None
+            if over and r.status_code == 413 and body["max_completion_tokens"] > 1500 and attempt < 7:
+                body["max_completion_tokens"] -= int(over.group(2)) - int(over.group(1)) + 300  # prompt + completion > TPM
                 continue
-            if r.status_code not in (429, 500, 502, 503) or attempt == 5:
+            if over and r.status_code == 429 and body["max_completion_tokens"] > 600 and attempt < 7:
+                # expected output > output tokens/min (OTPM): the estimate grows slower than max_tokens — shrink it hard
+                limit, requested = int(over.group(1)), int(over.group(2))
+                body["max_completion_tokens"] = max(600, int(body["max_completion_tokens"] * (limit / requested) ** 2 * 0.9))
+                continue
+            if r.status_code not in (429, 500, 502, 503) or attempt == 7:
                 break
             wait = r.headers.get("retry-after", "")  # 429 = tokens/requests per minute exhausted: wait it out
             await asyncio.sleep(min(float(wait) if wait.replace(".", "", 1).isdigit() else 2 ** attempt * 2, 60))
